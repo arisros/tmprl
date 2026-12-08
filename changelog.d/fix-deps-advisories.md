@@ -1,0 +1,1 @@
+- **Security fixes in the TLS stack and JSON parsing**: rustls, rustls-webpki, serde_json, tokio and url are updated past published advisories, including a TLS key exchange downgrade, acceptance of distrusted intermediate certificates, and a stack overflow on deeply nested JSON from the server.
