@@ -63,9 +63,9 @@ project testable:
 
 | Crate | Status | How it is tested | Tests |
 |---|---|---|---|
-| `tmprl-client` | built | Integration tests against `temporal server start-dev`, and the codec client against a real socket | 98 |
-| `tmprl-core` | built | Plain unit tests. No server, no terminal, no async runtime. | 527 |
-| `tmprl-tui` | built | Rendered into ratatui's `TestBackend` and asserted on | 601 |
+| `tmprl-client` | built | Integration tests against `temporal server start-dev`, and the codec client against a real socket | 100 |
+| `tmprl-core` | built | Plain unit tests. No server, no terminal, no async runtime. | 535 |
+| `tmprl-tui` | built | Rendered into ratatui's `TestBackend` and asserted on | 608 |
 | `tmprl-ui` | built | Plain unit tests over the layout tree | 47 |
 
 That `tmprl-core` carries the most tests while needing the least to run them is the
@@ -777,3 +777,6 @@ Collected because each one cost real time to discover.
 | **Grouped counts are approximate** | Temporal documents this. Sum the groups and you understate the total, so read `response.count` for the total instead. |
 | **`TEMPORAL_ADDRESS` overrides every profile** | Temporal's loader layers `TEMPORAL_ADDRESS` and `TEMPORAL_NAMESPACE` over whichever profile is loaded, so with one exported, switching profile reaches the same cluster under another name. The switch says so in its note; `env = false` in that profile's `[profile.<name>]` turns the layering off. |
 | **Debug info does not fit** | 228 crates, and `temporalio-protos` dominates. `[profile.dev] debug = false`; use `--profile dbg` when you actually need a debugger. |
+| **The note is empty inside `apply`** | `App::handle` takes the note before applying a message and puts it back only if nothing set a new one, so code in a message arm that reads `self.note` to extend it finds `None`. Keep what to say somewhere of its own, as `View::follow_on_load` does for a reset. |
+| **A reset fails a workflow task on purpose** | The new run's history has a `WorkflowTaskFailed` with cause `ResetWorkflow` at the reset point. Mapped as a failure it counts on the workflow bar and stops `]f`, so it is mapped `Canceled`, and it carries `baseRunId` for the `reset from` line. |
+| **`--reapply-exclude` repeats, it does not split** | `--reapply-exclude Signal --reapply-exclude Update` is what the web UI's two ticked boxes send; `Signal,Update` is refused, and `All` adds every exclude type the server knows, more than the two boxes. |

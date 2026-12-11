@@ -147,7 +147,7 @@ impl App {
         });
     }
 
-    fn load_describe(&mut self) {
+    pub(super) fn load_describe(&mut self) {
         let (Some(row), Some(conn)) = (self.view.viewing.clone(), self.conn.clone()) else {
             return;
         };

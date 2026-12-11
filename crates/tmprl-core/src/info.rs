@@ -1,5 +1,6 @@
 //! A workflow's own state from `DescribeWorkflowExecution`, laid out as the info card.
 
+use crate::history::ResetOrigin;
 use crate::payload::Payload;
 use crate::pending::{PendingActivity, PendingState};
 use crate::workflow::{WorkflowRow, WorkflowStatus};
@@ -49,6 +50,60 @@ pub struct WorkflowInfo {
     pub search_attributes: Vec<(String, Payload)>,
     pub pending_children: Vec<PendingChild>,
     pub workflow_task: Option<PendingWorkflowTask>,
+    /// The run a reset of this one made, empty if it was never reset.
+    pub reset_run_id: String,
+    /// Set on a run a reset made.
+    pub last_reset_time: Option<i64>,
+}
+
+/// How a run is tied to a reset, for the badge on the workflow bar.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ResetMark {
+    /// A reset made this run.
+    Made,
+    /// This run was reset; the server moved on to another.
+    Replaced,
+}
+
+impl WorkflowInfo {
+    pub fn reset_mark(&self, origin: Option<&ResetOrigin>) -> Option<ResetMark> {
+        if !self.reset_run_id.is_empty() && self.reset_run_id != self.run_id {
+            Some(ResetMark::Replaced)
+        } else if origin.is_some() || self.last_reset_time.is_some() {
+            Some(ResetMark::Made)
+        } else {
+            None
+        }
+    }
+
+    pub fn reset_facts(
+        &self,
+        origin: Option<&ResetOrigin>,
+        stamp: impl Fn(i64) -> String,
+    ) -> Vec<(&'static str, String)> {
+        let mut facts = Vec::new();
+        match origin {
+            Some(o) => {
+                let mut from = format!("run {} at event {}", o.base_run_id, o.event_id);
+                if let Some(at) = self.last_reset_time {
+                    from.push_str(&format!(", {}", stamp(at)));
+                }
+                facts.push(("reset from", from));
+                if !o.reason.is_empty() {
+                    facts.push(("reason", o.reason.clone()));
+                }
+            }
+            None => {
+                if let Some(at) = self.last_reset_time {
+                    facts.push(("reset", stamp(at)));
+                }
+            }
+        }
+        if !self.reset_run_id.is_empty() && self.reset_run_id != self.run_id {
+            facts.push(("reset to", format!("run {}", self.reset_run_id)));
+        }
+        facts
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -748,6 +803,47 @@ mod tests {
             "{:?}",
             card.facts
         );
+    }
+
+    #[test]
+    fn a_run_a_reset_made_names_its_origin_and_the_reason() {
+        let info = WorkflowInfo {
+            last_reset_time: Some(5_000),
+            ..running()
+        };
+        let origin = ResetOrigin {
+            event_id: 4,
+            base_run_id: "r1".into(),
+            reason: "bad deploy".into(),
+        };
+        assert_eq!(info.reset_mark(Some(&origin)), Some(ResetMark::Made));
+        assert_eq!(
+            info.reset_facts(Some(&origin), |ms| format!("t{ms}")),
+            vec![
+                ("reset from", "run r1 at event 4, t5000".to_string()),
+                ("reason", "bad deploy".to_string()),
+            ]
+        );
+        assert_eq!(
+            info.reset_facts(None, |ms| format!("t{ms}")),
+            vec![("reset", "t5000".to_string())],
+            "before the history lands, the describe reply alone"
+        );
+    }
+
+    #[test]
+    fn a_run_that_was_reset_points_at_the_run_that_replaced_it() {
+        let info = WorkflowInfo {
+            reset_run_id: "r9".into(),
+            ..running()
+        };
+        assert_eq!(info.reset_mark(None), Some(ResetMark::Replaced));
+        assert_eq!(
+            info.reset_facts(None, |_| String::new()),
+            vec![("reset to", "run r9".to_string())]
+        );
+        assert_eq!(running().reset_mark(None), None);
+        assert!(running().reset_facts(None, |_| String::new()).is_empty());
     }
 
     #[test]

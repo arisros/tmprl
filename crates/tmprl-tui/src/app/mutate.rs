@@ -119,16 +119,14 @@ impl App {
                 ));
                 return;
             };
-            self.ask_reason(
-                vec![Mutation::Reset {
-                    namespace: row.namespace,
-                    workflow_id: row.workflow_id,
-                    run_id: row.run_id,
-                    event_id,
-                    reason: String::new(),
-                }],
-                "reset from tmprl",
-            );
+            self.confirm = Some(Confirm::reset(Mutation::Reset {
+                namespace: row.namespace,
+                workflow_id: row.workflow_id,
+                run_id: row.run_id,
+                event_id,
+                reason: String::new(),
+                exclude: tmprl_core::mutation::Reapply::default(),
+            }));
             return;
         }
 
@@ -309,28 +307,62 @@ impl App {
 
     pub(super) fn confirm_key(&mut self, chord: Chord) {
         use tmprl_core::Key;
+        use tmprl_core::mutation::Answer;
         let Some(confirm) = self.confirm.as_mut() else {
             return;
         };
-        match chord.key {
-            Key::Esc => {
+        let answer = if confirm.reset.is_some() {
+            confirm.reset_key(chord)
+        } else {
+            match chord.key {
+                Key::Esc => Answer::Cancelled,
+                Key::Enter if confirm.is_satisfied() => Answer::Confirmed,
+                Key::Backspace => {
+                    confirm.entered.pop();
+                    Answer::Pending
+                }
+                Key::Char(c) if chord.mods.is_none() => {
+                    confirm.entered.push(c);
+                    Answer::Pending
+                }
+                _ => Answer::Pending,
+            }
+        };
+        match answer {
+            Answer::Pending => {}
+            Answer::Cancelled => {
                 self.confirm = None;
                 self.note = Some(("cancelled".into(), Note::Info));
             }
-            Key::Enter if confirm.is_satisfied() => {
-                let mutations = std::mem::take(&mut confirm.mutations);
-                self.confirm = None;
+            Answer::Confirmed => {
+                let mutations = self.confirm.take().map(|c| c.mutations).unwrap_or_default();
                 self.view.anchor = None;
                 self.mode = Mode::Normal;
                 self.run_mutations(mutations);
             }
-            Key::Enter => {}
-            Key::Backspace => {
-                confirm.entered.pop();
-            }
-            Key::Char(c) if chord.mods.is_none() => confirm.entered.push(c),
-            _ => {}
         }
+    }
+
+    pub(super) fn reset_done(&mut self, mutation: &Mutation, new_run: String) {
+        let short: String = new_run.chars().take(8).collect();
+        let mut row = match &self.view.viewing {
+            Some(w) if w.workflow_id == mutation.workflow_id() => w.clone(),
+            _ => WorkflowRow {
+                namespace: mutation.namespace().to_string(),
+                workflow_id: mutation.workflow_id().to_string(),
+                ..Default::default()
+            },
+        };
+        row.run_id = new_run;
+        row.status = tmprl_core::WorkflowStatus::Running;
+        row.close_time = None;
+        self.open_row(row);
+        let said = format!(
+            "↺ reset {}, now on the new run {short}…  <C-o> back to the old one",
+            mutation.workflow_id()
+        );
+        self.view.follow_on_load = Some(said.clone());
+        self.note = Some((said, Note::Info));
     }
 
     pub(super) fn run_mutations(&mut self, mutations: Vec<Mutation>) {

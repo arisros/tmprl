@@ -3,7 +3,7 @@
 use temporalio_client::tonic::Request;
 use temporalio_common::protos::temporal::api::{
     common::v1::{Payload as ProtoPayload, Payloads, WorkflowExecution, WorkflowType},
-    enums::v1::UpdateWorkflowExecutionLifecycleStage,
+    enums::v1::{ResetReapplyExcludeType, UpdateWorkflowExecutionLifecycleStage},
     schedule::v1::{
         BackfillRequest, Schedule, ScheduleAction, SchedulePatch, ScheduleSpec,
         TriggerImmediatelyRequest, schedule_action::Action as ScheduleActionKind,
@@ -50,7 +50,9 @@ fn execution(workflow_id: &str, run_id: &str) -> Option<WorkflowExecution> {
 }
 
 impl Conn {
-    pub async fn mutate(&self, m: &Mutation) -> Result<(), OpError> {
+    /// The run id a reset started, and `None` for everything else.
+    pub async fn mutate(&self, m: &Mutation) -> Result<Option<String>, OpError> {
+        let mut new_run = None;
         match m {
             Mutation::Cancel {
                 namespace,
@@ -130,20 +132,30 @@ impl Conn {
                 run_id,
                 event_id,
                 reason,
+                exclude,
             } => {
-                self.wf()
+                let mut excluded = Vec::new();
+                if exclude.signals {
+                    excluded.push(ResetReapplyExcludeType::Signal as i32);
+                }
+                if exclude.updates {
+                    excluded.push(ResetReapplyExcludeType::Update as i32);
+                }
+                let resp = self
+                    .wf()
                     .reset_workflow_execution(Request::new(ResetWorkflowExecutionRequest {
                         namespace: namespace.clone(),
                         workflow_execution: execution(workflow_id, run_id),
                         reason: reason.clone(),
                         workflow_task_finish_event_id: *event_id,
-                        reset_reapply_exclude_types: Vec::new(),
+                        reset_reapply_exclude_types: excluded,
                         identity: identity(),
                         request_id: request_id(),
                         ..Default::default()
                     }))
                     .await
                     .map_err(|s| super::rpc("ResetWorkflowExecution", s))?;
+                new_run = Some(resp.into_inner().run_id);
             }
 
             Mutation::Update {
@@ -322,7 +334,7 @@ impl Conn {
                     .map_err(|s| super::rpc("DeleteSchedule", s))?;
             }
         }
-        Ok(())
+        Ok(new_run)
     }
 }
 

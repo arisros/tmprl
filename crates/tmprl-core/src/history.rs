@@ -374,6 +374,31 @@ pub fn reset_point(events: &[NormalizedEvent], at: i64) -> Option<i64> {
         .map(|e| e.id)
 }
 
+pub const BASE_RUN_FIELD: &str = "baseRunId";
+
+/// Where a run made by a reset came from: the workflow task the server failed to start it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ResetOrigin {
+    pub event_id: i64,
+    pub base_run_id: String,
+    pub reason: String,
+}
+
+pub fn reset_origin(events: &[NormalizedEvent]) -> Option<ResetOrigin> {
+    events.iter().rev().find_map(|e| {
+        let (_, base) = e.fields.iter().find(|(k, _)| *k == BASE_RUN_FIELD)?;
+        Some(ResetOrigin {
+            event_id: e.id,
+            base_run_id: base.clone(),
+            reason: e
+                .failure
+                .as_ref()
+                .map(|f| f.message.clone())
+                .unwrap_or_default(),
+        })
+    })
+}
+
 pub fn failures(groups: &[Group]) -> Vec<&Group> {
     groups.iter().filter(|g| g.outcome.is_failure()).collect()
 }
@@ -861,6 +886,30 @@ mod tests {
             .with_outcome(Outcome::Failed),
         ];
         assert_eq!(reset_point(&events, 3), None);
+    }
+
+    #[test]
+    fn a_run_made_by_a_reset_says_where_it_came_from() {
+        let plain = NormalizedEvent::new(
+            4,
+            "WTF",
+            Category::WorkflowTask,
+            GroupRef::Opened(2),
+            Role::Closes,
+        );
+        assert_eq!(reset_origin(std::slice::from_ref(&plain)), None);
+
+        let mut marked = plain.clone();
+        marked.fields.push((BASE_RUN_FIELD, "run-0".into()));
+        marked.failure = Some(Failure::new("bad deploy"));
+        assert_eq!(
+            reset_origin(&[marked]),
+            Some(ResetOrigin {
+                event_id: 4,
+                base_run_id: "run-0".into(),
+                reason: "bad deploy".into(),
+            })
+        );
     }
 
     #[test]

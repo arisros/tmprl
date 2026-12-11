@@ -594,7 +594,7 @@ closed is refused with a message instead of polling for events that can never ar
 | `<leader>mt` | terminate this workflow, or the selection, asking for the reason first | **live** |
 | `<leader>ms` | signal this workflow, or the selection | **live** |
 | `<leader>md` | delete this workflow, or the selection | **live** |
-| `<leader>mr` | reset to the event under the cursor, asking for the reason first | **live** |
+| `<leader>mr` | reset to the event under the cursor, in one form: reason, Exclude Signals, Exclude Updates | **live** |
 | `<leader>mp` | pause or resume a schedule | **live** |
 | `<leader>mg` | run a schedule now | **live** |
 | `<leader>mD` | delete a schedule | **live** |
@@ -658,6 +658,20 @@ described above is live.
 workflow task*, and those are the rows the outline folds away, so the target resolves backwards
 to the nearest valid point. The confirmation shows the event id it landed on, so the move is
 visible rather than silent.
+
+The reset's confirmation is a form with what the web UI's reset dialog asks for: the reason, and
+two boxes, **Exclude Signals** and **Exclude Updates** that happened after the reset point, both
+ticked to start with. `Tab` and `Shift-Tab` (or `↓` `↑`) move between the reason, the boxes and
+the **Reset** and **Cancel** buttons, `Space` ticks a box, `Enter` resets from anywhere but
+Cancel, and `Esc` cancels. The reason is required, since it goes in the audit log, and the
+equivalent command under the form changes as the form does, with one `--reapply-exclude` for
+each ticked box.
+
+A reset that lands opens the new run and follows it while it runs, and the note says so with the
+new run id; `<C-o>` goes back to the run that was reset. The workflow bar carries **↺ RESET RUN**
+on a run a reset made and **↺ WAS RESET** on one that was reset, and the info card names the
+other end, `reset from` with the event and the reason, or `reset to`. The workflow task the
+server fails to start the new run is not counted as a failure, and `]f` does not stop on it.
 
 Every mutation routes through one confirmation modal, which displays **the equivalent
 `temporal` CLI command**. That teaches the CLI, makes the action auditable at a glance, and

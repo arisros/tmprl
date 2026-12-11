@@ -5,14 +5,14 @@ use std::collections::HashMap;
 use temporalio_client::tonic::Request;
 use temporalio_common::protos::temporal::api::{
     common::v1::{Payload as ProtoPayload, Payloads, WorkflowExecution},
-    enums::v1::HistoryEventFilterType,
+    enums::v1::{HistoryEventFilterType, WorkflowTaskFailedCause},
     failure::v1::{Failure, failure::FailureInfo},
     history::v1::{HistoryEvent, history_event::Attributes},
     update::v1::{Request as UpdateRequest, outcome::Value as OutcomeValue},
     workflowservice::v1::GetWorkflowExecutionHistoryRequest,
 };
 use tmprl_core::history::{
-    Category, Failure as CoreFailure, GroupRef, NormalizedEvent, Outcome, Role,
+    BASE_RUN_FIELD, Category, Failure as CoreFailure, GroupRef, NormalizedEvent, Outcome, Role,
 };
 use tmprl_core::payload::Payload;
 
@@ -404,13 +404,26 @@ pub fn normalize(e: HistoryEvent) -> NormalizedEvent {
             Role::Closes,
         )
         .ends(Outcome::TimedOut),
-        Some(Attributes::WorkflowTaskFailedEventAttributes(a)) => at(
-            Category::WorkflowTask,
-            GroupRef::Opened(a.scheduled_event_id),
-            Role::Closes,
-        )
-        .ends(Outcome::Failed)
-        .failed(a.failure),
+        Some(Attributes::WorkflowTaskFailedEventAttributes(a)) => {
+            // A reset fails this task on purpose to start the new run; it is not a failure to find.
+            let reset = a.cause() == WorkflowTaskFailedCause::ResetWorkflow;
+            let mut out = at(
+                Category::WorkflowTask,
+                GroupRef::Opened(a.scheduled_event_id),
+                Role::Closes,
+            )
+            .ends(if reset {
+                Outcome::Canceled
+            } else {
+                Outcome::Failed
+            });
+            if reset {
+                out = out
+                    .field(BASE_RUN_FIELD, a.base_run_id)
+                    .field("newRunId", a.new_run_id);
+            }
+            out.failed(a.failure)
+        }
 
         Some(Attributes::ActivityTaskScheduledEventAttributes(a)) => {
             at(Category::Activity, GroupRef::Opened(id), Role::Opens)
@@ -758,6 +771,41 @@ mod tests {
             attributes: Some(attrs),
             ..Default::default()
         }
+    }
+
+    #[test]
+    fn the_workflow_task_a_reset_failed_names_the_run_it_came_from() {
+        use temporalio_common::protos::temporal::api::history::v1::WorkflowTaskFailedEventAttributes;
+        let failed = |cause: WorkflowTaskFailedCause| {
+            normalize(event(
+                4,
+                EventType::WorkflowTaskFailed,
+                Attributes::WorkflowTaskFailedEventAttributes(WorkflowTaskFailedEventAttributes {
+                    scheduled_event_id: 2,
+                    cause: cause as i32,
+                    base_run_id: "run-0".into(),
+                    new_run_id: "run-1".into(),
+                    failure: Some(Failure {
+                        message: "bad deploy".into(),
+                        ..Default::default()
+                    }),
+                    ..Default::default()
+                }),
+            ))
+        };
+        let reset = failed(WorkflowTaskFailedCause::ResetWorkflow);
+        assert!(
+            !reset.outcome.is_failure(),
+            "the failure count and ]f skip the task a reset failed"
+        );
+        assert_eq!(
+            tmprl_core::history::reset_origin(std::slice::from_ref(&reset))
+                .map(|o| (o.base_run_id, o.reason)),
+            Some(("run-0".into(), "bad deploy".into()))
+        );
+        let panic = failed(WorkflowTaskFailedCause::WorkflowWorkerUnhandledFailure);
+        assert!(panic.fields.is_empty(), "only a reset carries run ids");
+        assert!(panic.outcome.is_failure());
     }
 
     #[test]

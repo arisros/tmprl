@@ -91,6 +91,9 @@ pub struct View {
 
     pub viewing: Option<WorkflowRow>,
     pub following: bool,
+    /// Set when a reset opens its new run, which is usually still running: what to say once
+    /// following starts.
+    pub follow_on_load: Option<String>,
     pub timeline: bool,
     pub timeline_gaps_open: bool,
     pub show_detail: bool,
@@ -148,6 +151,7 @@ impl View {
             seek_schedule: None,
             viewing: None,
             following: false,
+            follow_on_load: None,
             timeline: true,
             timeline_gaps_open: false,
             show_detail: true,

@@ -66,7 +66,7 @@ fn a_mutation_that_lands_after_a_switch_is_audited_where_it_was_sent() {
                 run_id: "r1".into(),
             }),
             sent_to: ("prod".into(), "http://prod.example:7233/".into()),
-            result: Ok(()),
+            result: Ok(None),
             batch: None,
         }),
     });
@@ -269,7 +269,7 @@ fn a_mutation_on_the_current_connection_is_reported_as_usual() {
                 run_id: "r1".into(),
             }),
             sent_to: ("prod".into(), "http://detached".into()),
-            result: Ok(()),
+            result: Ok(None),
             batch: None,
         }),
     });
