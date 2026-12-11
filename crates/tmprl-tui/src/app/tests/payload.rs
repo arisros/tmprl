@@ -333,6 +333,98 @@ fn going_to_the_source_needs_a_history_and_a_resolver_or_the_builtin_finder() {
     assert!(app.source_wait.is_none() && app.opening.is_none());
 }
 
+#[test]
+fn gl_needs_a_history_and_a_links_command() {
+    let mut app = app();
+    four(&mut app);
+    app.run("history.linked", None);
+    assert!(app.note.clone().unwrap().0.contains("history"));
+
+    let mut app = viewing_history();
+    app.source_command = Some("true".into());
+    app.run("history.linked", None);
+    let (msg, level) = app.note.clone().unwrap();
+    assert_eq!(level, Note::Warn);
+    assert!(msg.contains("[links] command"), "{msg}");
+    assert!(
+        app.source_wait.is_none(),
+        "the source resolver is never asked"
+    );
+}
+
+#[tokio::test]
+async fn gl_decodes_first_then_asks_the_links_command() {
+    let mut app = viewing_payloads();
+    app.apply_config(None, None, Some("[links]\ncommand = \"true\""));
+    app.codec = Some(Arc::new(Codec::new("http://127.0.0.1:1", None)));
+    app.run("motion.bottom", None);
+    let (_, encrypted) = app.payloads_under_cursor().into_iter().next().unwrap();
+    let key = App::payload_key(&encrypted);
+
+    app.run("history.linked", None);
+    let wait = app
+        .source_wait
+        .clone()
+        .expect("a wait while the codec works");
+    assert!(wait.link);
+    assert_eq!(wait.asking, None);
+    assert!(app.note.clone().unwrap().0.contains("link"));
+
+    app.handle(Msg::Decoded(Ok(vec![(
+        key,
+        Payload::new("json/plain", br#"{"id":"tm-1"}"#.to_vec()),
+    )])));
+    let asking = app.source_wait.clone().expect("now on the resolver");
+    assert!(asking.link, "the wait stays a link wait across the decode");
+    assert_eq!(asking.asking.as_deref(), Some("true"));
+    assert!(
+        app.note
+            .clone()
+            .unwrap()
+            .0
+            .starts_with("asking true which workflows")
+    );
+}
+
+fn linking(app: &mut App) {
+    app.source_wait = Some(SourceWait {
+        subject: "create_task_master".into(),
+        asking: Some("links".into()),
+        since_ms: 0,
+        request: Some(1),
+        link: true,
+    });
+}
+
+#[test]
+fn several_links_open_a_picker_numbered_like_gf() {
+    let mut app = viewing_history();
+    linking(&mut app);
+    app.source_reply(Ok("tm-1\ttask master\ndoc-9\n".into()));
+    assert_eq!(app.picker.as_ref().unwrap().kind, picker::Kind::Links);
+    assert_eq!(picker_labels(&app), vec!["1  task master", "2  doc-9"]);
+
+    app.handle(Msg::Key(Chord::plain(Key::Char('2'))));
+    assert!(app.picker.is_none());
+}
+
+#[test]
+fn a_link_answer_never_falls_back_to_the_repository() {
+    let mut app = viewing_history();
+    linking(&mut app);
+    app.source_reply(Ok("\n".into()));
+    assert_eq!(
+        app.note.clone().unwrap(),
+        ("no linked workflow from here".into(), Note::Info)
+    );
+
+    linking(&mut app);
+    app.source_reply(Err("exited with 1".into()));
+    let (msg, level) = app.note.clone().unwrap();
+    assert_eq!((msg.as_str(), level), ("links: exited with 1", Note::Error));
+    assert!(app.source_wait.is_none() && app.picker.is_none());
+}
+
 fn viewing_a_failure_with_a_trace() -> App {
     use tmprl_core::history::{Category as C, Failure, GroupRef as G, Outcome, Role as R};
     let mut failed = hev(8, G::Opened(7), R::Closes, C::Activity).with_outcome(Outcome::Failed);

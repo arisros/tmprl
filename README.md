@@ -78,6 +78,7 @@ tmprl --config-path                         # every file tmprl reads, and whethe
 | `<Space>m…` | cancel, terminate, signal, delete, reset, update | `gs` `gw` `gd` | schedules / workflows / dashboard |
 | `<Space>cq` | query the workflow, from the handlers it lists | `<Space>cs` | its stack trace |
 | `gc` | open the child under the cursor | `gp` | open the parent |
+| `gl` | open the workflows this row links to, through your `[links] command` | `<C-o>` | come back |
 | `gi` | hide or show the workflow's info: the preview beside the list, the card on a history (what it waits on, timeouts, the SDK and the worker, pollers, lineage, memo, search attributes) | `gf` | go to the code behind the event, through your resolver |
 | `<Space>s…` `<C-w>hjkl` | splits | `<Space>t…` | tabs |
 | `<Space>N` | switch namespace | `<Space>P` | switch profile, or `-` from the namespaces |
@@ -251,8 +252,8 @@ flowchart LR
 | Crate | Tests | |
 |---|---|---|
 | `tmprl-client` | 100 | all network IO |
-| `tmprl-core` | 535 | no terminal, no server |
-| `tmprl-tui` | 608 | ratatui |
+| `tmprl-core` | 540 | no terminal, no server |
+| `tmprl-tui` | 612 | ratatui |
 | `tmprl-ui` | 47 | window tree |
 
 ```sh

@@ -14,6 +14,7 @@ impl App {
             picker::Kind::Profiles => self.profile_items(),
             picker::Kind::Queries => self.query_items(),
             picker::Kind::Source => self.hop_items(),
+            picker::Kind::Links => self.link_items(),
         };
         if items.is_empty() {
             self.note = Some((
@@ -27,6 +28,7 @@ impl App {
                     picker::Kind::Profiles => "no profiles in temporal.toml",
                     picker::Kind::Queries => "this workflow lists no queries",
                     picker::Kind::Source => "the resolver named no places",
+                    picker::Kind::Links => "the resolver named no workflows",
                 }
                 .into(),
                 Note::Warn,
@@ -171,7 +173,7 @@ impl App {
         };
         // Not <C-j>/<C-k>: tmux pane navigation takes them.
         let ctrl = chord.mods.ctrl;
-        if p.kind == picker::Kind::Source && chord.mods.is_none() {
+        if matches!(p.kind, picker::Kind::Source | picker::Kind::Links) && chord.mods.is_none() {
             match chord.key {
                 Key::Char('j') => return self.move_picker(1),
                 Key::Char('k') => return self.move_picker(-1),
@@ -332,6 +334,7 @@ impl App {
                 Some(hop) => self.open_location(hop.at),
                 None => self.note = Some(("that place has gone".into(), Note::Warn)),
             },
+            Target::Linked(id) => self.find_related(None, id, None),
         }
     }
 

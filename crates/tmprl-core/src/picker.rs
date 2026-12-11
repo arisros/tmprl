@@ -13,6 +13,7 @@ pub enum Target {
     Profile(String),
     Handler(String),
     Hop(usize),
+    Linked(String),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -80,6 +81,7 @@ pub enum Kind {
     Profiles,
     Queries,
     Source,
+    Links,
 }
 
 impl Kind {
@@ -94,6 +96,7 @@ impl Kind {
             Kind::Profiles => "profiles",
             Kind::Queries => "queries",
             Kind::Source => "source",
+            Kind::Links => "linked workflows",
         }
     }
 }

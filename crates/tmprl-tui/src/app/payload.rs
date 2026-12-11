@@ -235,11 +235,33 @@ impl App {
     }
 
     pub(super) fn open_source(&mut self) {
+        self.ask_resolver(false);
+    }
+
+    pub(super) fn open_linked(&mut self) {
+        self.ask_resolver(true);
+    }
+
+    pub(super) fn resume_resolver(&mut self) {
+        let link = self.source_wait.as_ref().is_some_and(|w| w.link);
+        self.ask_resolver(link);
+    }
+
+    fn ask_resolver(&mut self, link: bool) {
         let since_ms = self.source_wait.take().map_or_else(now_ms, |w| w.since_ms);
         self.source_builtin = false;
         if self.view.screen != Screen::History {
+            let what = if link {
+                "linked workflows are found from a workflow history"
+            } else {
+                "the source of an event is found from a workflow history"
+            };
+            self.note = Some((what.into(), Note::Warn));
+            return;
+        }
+        if link && self.links_command.is_none() {
             self.note = Some((
-                "the source of an event is found from a workflow history".into(),
+                "gl asks a program you name: set `[links] command` in config.toml".into(),
                 Note::Warn,
             ));
             return;
@@ -253,24 +275,40 @@ impl App {
             Some(Row::Group { group, .. }) => (group, None),
             Some(Row::Event { group, event }) => (group, outline.event(event)),
             None => {
-                self.note = Some(("nothing here to find the source of".into(), Note::Warn));
+                let what = if link {
+                    "nothing here to follow a link from"
+                } else {
+                    "nothing here to find the source of"
+                };
+                self.note = Some((what.into(), Note::Warn));
                 return;
             }
         };
         let Some(group) = outline.group(group) else {
             return;
         };
-        let pending = tmprl_core::pending::for_group(&self.view.pending, group, outline.events());
-        self.source_traces = group
-            .failure
-            .iter()
-            .chain(pending.and_then(|p| p.last_failure.as_ref()))
-            .flat_map(tmprl_core::locate::traces)
-            .collect();
-        let resolver = self.source_command.as_deref().and_then(|command| {
+        if !link {
+            let pending =
+                tmprl_core::pending::for_group(&self.view.pending, group, outline.events());
+            self.source_traces = group
+                .failure
+                .iter()
+                .chain(pending.and_then(|p| p.last_failure.as_ref()))
+                .flat_map(tmprl_core::locate::traces)
+                .collect();
+        }
+        let command = if link {
+            self.links_command.as_deref()
+        } else {
+            self.source_command.as_deref()
+        };
+        let resolver = command.and_then(|command| {
             tmprl_core::source::argv(command, std::env::var("HOME").ok().as_deref())
         });
         let Some((program, args)) = resolver else {
+            if link {
+                return;
+            }
             let subject = group.subject.clone();
             self.look_in_repo(subject, since_ms);
             return;
@@ -293,11 +331,14 @@ impl App {
                 asking: None,
                 since_ms,
                 request: None,
+                link,
             });
-            self.note = Some((
-                "decoding the payloads before asking where the code is…".into(),
-                Note::Info,
-            ));
+            let what = if link {
+                "decoding the payloads before asking what they link to…"
+            } else {
+                "decoding the payloads before asking where the code is…"
+            };
+            self.note = Some((what.into(), Note::Info));
             return;
         }
         let payloads = tmprl_core::payload::payloads_for_resolver(&payloads);
@@ -311,10 +352,12 @@ impl App {
         )
         .to_string();
 
-        self.note = Some((
-            format!("asking {program} where `{subject}` comes from…"),
-            Note::Info,
-        ));
+        let what = if link {
+            format!("asking {program} which workflows `{subject}` links to…")
+        } else {
+            format!("asking {program} where `{subject}` comes from…")
+        };
+        self.note = Some((what, Note::Info));
         self.source_request += 1;
         let id = self.source_request;
         let name = std::path::Path::new(&program)
@@ -325,6 +368,7 @@ impl App {
             asking: Some(name),
             since_ms,
             request: Some(id),
+            link,
         });
         let tx = self.tx.clone();
         let task = tokio::spawn(async move {
@@ -399,6 +443,7 @@ impl App {
             asking: Some("the repository".into()),
             since_ms,
             request: Some(id),
+            link: false,
         });
         let (tx, traces) = (self.tx.clone(), self.source_traces.clone());
         let search = RepoSearch {
@@ -423,6 +468,10 @@ impl App {
     pub(super) fn source_reply(&mut self, result: Result<String, String>) {
         let wait = self.source_wait.take();
         self.source_task = None;
+        if wait.as_ref().is_some_and(|w| w.link) {
+            self.links_reply(result);
+            return;
+        }
         let out = match result {
             Ok(out) => out,
             Err(why) => {
@@ -461,6 +510,45 @@ impl App {
         if let (Some(p), Some(i)) = (self.picker.as_mut(), answer) {
             p.cursor = i;
         }
+    }
+
+    fn links_reply(&mut self, result: Result<String, String>) {
+        let out = match result {
+            Ok(out) => out,
+            Err(why) => {
+                self.note = Some((format!("links: {why}"), Note::Error));
+                return;
+            }
+        };
+        self.linked = tmprl_core::links::links(&out);
+        match self.linked.as_slice() {
+            [] => self.note = Some(("no linked workflow from here".into(), Note::Info)),
+            [only] => {
+                let id = only.workflow_id.clone();
+                self.find_related(None, id, None);
+            }
+            _ => self.open_picker(picker::Kind::Links),
+        }
+    }
+
+    pub(super) fn link_items(&self) -> Vec<picker::Item> {
+        self.linked
+            .iter()
+            .enumerate()
+            .map(|(i, l)| {
+                let (label, note) = if l.label.is_empty() {
+                    (l.workflow_id.clone(), String::new())
+                } else {
+                    (l.label.clone(), l.workflow_id.clone())
+                };
+                let label = if i < 9 {
+                    format!("{}  {label}", i + 1)
+                } else {
+                    label
+                };
+                picker::Item::new(label, Target::Linked(l.workflow_id.clone())).with_note(note)
+            })
+            .collect()
     }
 
     pub(super) fn hop_items(&self) -> Vec<picker::Item> {
