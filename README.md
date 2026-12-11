@@ -10,13 +10,17 @@ A keyboard-driven terminal client for <a href="https://temporal.io">Temporal</a>
 
 <p align="center">
   <a href="https://crates.io/crates/tmprl"><img alt="crates.io" src="https://img.shields.io/crates/v/tmprl"></a>
+  <a href="https://crates.io/crates/tmprl"><img alt="Downloads" src="https://img.shields.io/crates/d/tmprl"></a>
+  <a href="https://github.com/arisros/tmprl/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/arisros/tmprl"></a>
   <a href="https://github.com/arisros/tmprl"><img alt="GitHub" src="https://img.shields.io/badge/github-arisros%2Ftmprl-blue?logo=github"></a>
   <a href="https://docs.rs/tmprl-core"><img alt="docs.rs" src="https://img.shields.io/docsrs/tmprl-core?label=docs"></a>
   <a href="https://github.com/arisros/tmprl/blob/main/LICENSE"><img alt="License: MIT" src="https://img.shields.io/crates/l/tmprl"></a>
   <a href="https://github.com/arisros/tmprl/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/arisros/tmprl/actions/workflows/ci.yml/badge.svg"></a>
+  <a href="https://github.com/arisros/tmprl/actions/workflows/audit.yml"><img alt="Audit" src="https://github.com/arisros/tmprl/actions/workflows/audit.yml/badge.svg"></a>
   <a href="https://deps.rs/repo/github/arisros/tmprl"><img alt="Dependencies" src="https://deps.rs/repo/github/arisros/tmprl/status.svg"></a>
   <a href="https://codecov.io/gh/arisros/tmprl"><img alt="Coverage" src="https://codecov.io/gh/arisros/tmprl/graph/badge.svg"></a>
   <img alt="Rust 1.95+" src="https://img.shields.io/badge/rust-1.95%2B-orange">
+  <a href="https://github.com/sponsors/arisros"><img alt="Sponsor" src="https://img.shields.io/badge/sponsor-%E2%99%A5-ea4aaa?logo=githubsponsors"></a>
 </p>
 
 ![A recorded tmprl session: a query, a failed history with its payload, the info card, gf through the places the event passed to the code, the timeline, the dashboard, and a workflow that keeps retrying](https://raw.githubusercontent.com/arisros/tmprl/main/docs/img/demo.gif)
