@@ -110,7 +110,7 @@ Any encoding tmprl cannot read itself is offered to the codec, not only Temporal
 
 ## What a workflow waits on
 
-`gi` opens a card under the workflow bar: each pending activity with its state (`●` running,
+A history opens with a card under the workflow bar (`gi` hides it): each pending activity with its state (`●` running,
 `○` not picked up, `↻` retrying), the SDK and its language, the last worker and its build,
 who polls the task queue or that nobody does, then timing, lineage, memo and search
 attributes.
@@ -252,7 +252,7 @@ flowchart LR
 |---|---|---|
 | `tmprl-client` | 97 | all network IO |
 | `tmprl-core` | 525 | no terminal, no server |
-| `tmprl-tui` | 594 | ratatui |
+| `tmprl-tui` | 597 | ratatui |
 | `tmprl-ui` | 47 | window tree |
 
 ```sh

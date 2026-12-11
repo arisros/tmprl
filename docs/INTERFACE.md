@@ -435,8 +435,12 @@ The fold bindings are vim's `z` family deliberately, so the which-key popup on `
 way vim's does. `zp` is not a vim binding, but it sits in the same namespace as the folds it
 resembles. `]f` / `[f` follow vim-unimpaired's bracket-motion convention.
 
+A history opens as a timeline, with the info card under the workflow bar and the payload pane
+beside it, since those are what a first look at a workflow asks for. Each of `<leader>G`, `gi`
+and `K` turns its part off, and what is turned off stays off for the next history in the pane.
+
 `<leader>G` draws the same history as a timeline, modelled on the one in Temporal's web UI
-so the two read alike. Each group is its events as dots on one shared axis, joined by a line
+so the two read alike, and back as the outline. Each group is its events as dots on one shared axis, joined by a line
 coloured by how the group ended, in the web UI's own colours: green completed, red failed or
 terminated, orange timed out, amber canceled, blue for the running workflow. An activity's
 queued stretch, scheduled to started, is the faded first part of its line; a retried activity
@@ -504,7 +508,7 @@ type, the SDK's language as its glyph where icons are on, workflow id, task queu
 in flight and the event count, dropping from the right on a narrow pane while the status, the
 id and the failures stay. Until the describe answers it shows the list row it was opened from.
 
-`gi` opens the info card under the bar, and `gi` again closes it. It is about the workflow
+The info card is open under the bar from the start, `gi` closes it and `gi` again opens it. It is about the workflow
 rather than the row, so it stays while the cursor moves, stays open from one history to the
 next, and under `F` refreshes with the pending activities. It never touches the payload pane,
 and it does not repeat the bar: the workflow id, type, queue and status are up there.
@@ -968,7 +972,7 @@ api_key_cmd = "pass show temporal/prod"   # a failure names the program, never i
 env         = false                       # default true, as in the temporal CLI
 ```
 
-`K` opens the payload pane beside the list, at half its width. To have it under the list,
+The payload pane is open beside the list from the start, at half its width, and `K` closes it. To have it under the list,
 or at another size:
 
 ```toml

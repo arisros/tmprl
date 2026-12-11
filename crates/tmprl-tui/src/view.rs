@@ -148,9 +148,9 @@ impl View {
             seek_schedule: None,
             viewing: None,
             following: false,
-            timeline: false,
+            timeline: true,
             timeline_gaps_open: false,
-            show_detail: false,
+            show_detail: true,
             piped: None,
             queried: None,
             handlers: None,
@@ -180,7 +180,7 @@ impl View {
             pending_task: None,
             info: Loadable::NotAsked,
             pollers: None,
-            show_info: false,
+            show_info: true,
             loading_more: false,
             detail_seek: false,
             flat: RefCell::default(),
@@ -200,6 +200,14 @@ impl View {
         out.namespace_cursor = self.namespace_cursor;
         out.workflow_cursor = self.workflow_cursor;
         out
+    }
+
+    /// Tests start from a history with nothing beside it and open what they look at.
+    #[cfg(test)]
+    pub fn bare(&mut self) {
+        self.timeline = false;
+        self.show_info = false;
+        self.show_detail = false;
     }
 
     pub fn stop_following(&mut self) {

@@ -281,3 +281,17 @@ fn the_card_colours_the_language_its_own_and_an_unpolled_queue_red() {
         "who, as the worker row"
     );
 }
+
+#[test]
+fn a_history_opens_on_the_timeline_with_the_card_and_the_payloads() {
+    let mut app = app_with_payloads();
+    app.view.info = Loadable::loaded(described());
+    app.view.timeline = true;
+    app.view.show_info = true;
+    app.view.show_detail = true;
+    app.run("motion.down", None);
+    let out = draw(&mut app, 140, 30);
+    assert!(out.contains("waiting on"), "card missing:\n{out}");
+    assert!(out.contains('◆'), "timeline missing:\n{out}");
+    assert!(out.contains("\"amount\": 100"), "payloads missing:\n{out}");
+}
