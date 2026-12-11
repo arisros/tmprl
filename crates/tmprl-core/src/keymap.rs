@@ -283,6 +283,7 @@ pub fn default_keymap() -> Keymap {
     bind(Mode::Normal, "<leader>xm", "app.messages");
     bind(Mode::Normal, "<leader>e", "payload.edit");
     bind(Mode::Normal, "gf", "history.source");
+    bind(Mode::Normal, "gl", "history.linked");
     bind(Mode::Normal, "gc", "history.child");
     bind(Mode::Normal, "gp", "history.parent");
     bind(Mode::Normal, "gi", "history.info");

@@ -286,6 +286,7 @@ pub struct Config {
     pub source_builtin: bool,
     pub source_lsp: bool,
     pub source_servers: Vec<(String, String)>,
+    pub links: Option<String>,
     pub mouse: bool,
     pub colors: Option<crate::theme::ColorDepth>,
     /// `None` is `"auto"`: on where the terminal ships the Nerd Font symbols itself.
@@ -312,6 +313,7 @@ impl Default for Config {
             source_builtin: true,
             source_lsp: true,
             source_servers: Vec::new(),
+            links: None,
             colors: None,
         }
     }
@@ -406,6 +408,11 @@ pub fn parse_config(src: &str) -> Result<Config, ConfigError> {
         Some(raw) => parse_source(raw)?,
     };
 
+    let links = match table.get("links") {
+        None => None,
+        Some(raw) => parse_links(raw)?,
+    };
+
     let mouse = match table.get("input") {
         None => false,
         Some(raw) => parse_input(raw)?,
@@ -429,10 +436,33 @@ pub fn parse_config(src: &str) -> Result<Config, ConfigError> {
         source_builtin,
         source_lsp,
         source_servers,
+        links,
         mouse,
         colors,
         icons,
     })
+}
+
+fn parse_links(raw: &toml::Value) -> Result<Option<String>, ConfigError> {
+    const FILE: &str = "config.toml";
+    let table = raw.as_table().ok_or(ConfigError::Type {
+        file: FILE,
+        path: "links".into(),
+        expected: "a table",
+    })?;
+    match table.get("command") {
+        None => Ok(None),
+        Some(v) => v
+            .as_str()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(|s| Some(s.to_string()))
+            .ok_or(ConfigError::Type {
+                file: FILE,
+                path: "links.command".into(),
+                expected: "a program and its arguments, such as \"~/bin/find-links\"",
+            }),
+    }
 }
 
 struct Source {
@@ -1318,6 +1348,22 @@ accent = "green"
         assert!(parse_config("[source]\ncommand = \"\"").is_err());
         assert_eq!(parse_config("").unwrap().yank_max, DEFAULT_YANK_MAX);
         assert_eq!(parse_config("[yank]\n").unwrap().yank_max, 64 * 1024);
+    }
+
+    #[test]
+    fn gl_asks_the_links_command_when_one_is_set() {
+        assert_eq!(parse_config("").unwrap().links, None);
+        assert_eq!(parse_config("[links]\n").unwrap().links, None);
+        assert_eq!(
+            parse_config("[links]\ncommand = \" ~/bin/find-links -v \"")
+                .unwrap()
+                .links
+                .as_deref(),
+            Some("~/bin/find-links -v")
+        );
+        assert!(parse_config("[links]\ncommand = 3").is_err());
+        assert!(parse_config("[links]\ncommand = \"\"").is_err());
+        assert!(parse_config("links = 1").is_err());
     }
 
     #[test]

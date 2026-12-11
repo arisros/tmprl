@@ -1,4 +1,4 @@
-//! The card in front of the screen while `gf` waits on the codec or the resolver.
+//! The card in front of the screen while `gf` or `gl` waits on the codec or the resolver.
 
 use ratatui::Frame;
 use ratatui::style::Modifier;
@@ -27,7 +27,14 @@ pub fn render(frame: &mut Frame, wait: &SourceWait, now_ms: i64, t: &Theme) {
     let side = vec![
         Line::from(brand::wordmark(t).to_vec()),
         Line::from(vec![
-            Span::styled("finding the source of ", t.dim),
+            Span::styled(
+                if wait.link {
+                    "finding what links from "
+                } else {
+                    "finding the source of "
+                },
+                t.dim,
+            ),
             Span::styled(format!("`{}`", wait.subject), t.fg),
         ]),
         Line::default(),
@@ -57,7 +64,7 @@ pub fn render(frame: &mut Frame, wait: &SourceWait, now_ms: i64, t: &Theme) {
             Block::bordered()
                 .borders(Borders::ALL)
                 .title(Span::styled(
-                    " source ",
+                    if wait.link { " links " } else { " source " },
                     t.accent.add_modifier(Modifier::BOLD),
                 ))
                 .border_style(t.accent),
