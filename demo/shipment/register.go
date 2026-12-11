@@ -11,7 +11,10 @@ var Versions = []string{"v2", "v3"}
 // Register wires the automated workflow and its activities to a worker.
 func Register(w worker.Worker, version string) {
 	w.RegisterWorkflowWithOptions(Workflow, workflow.RegisterOptions{Name: WorkflowType(version)})
+	w.RegisterWorkflowWithOptions(InvoiceWorkflow, workflow.RegisterOptions{Name: InvoiceWorkflowType(version)})
 	for name, fn := range map[string]any{
+		OpenInvoiceName:            OpenInvoice,
+		IssueInvoiceName:           IssueInvoice,
 		PublishStageStartName:      PublishStageStart,
 		PublishStageEndName:        PublishStageEnd,
 		StoreRevisionName:          StoreRevision,

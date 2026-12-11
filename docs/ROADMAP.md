@@ -57,10 +57,11 @@ moved to the top of 0.6.
 | Codec encode | The codec client only decodes, so anything sent to an encrypted namespace would go out as plaintext. Outgoing payloads need `/encode` first | S |
 | Task queue describe | The dashboard shows backlog, its age and the poller count for queues with running workflows, and the info card lists who polls a running workflow's queue, or that nobody does. Wanted: a view of one queue, with each poller and the rates, reached from the info card's task queue or a typed name. A stuck workflow with nothing polling its queue is the most common stall | M |
 | Build id display | The info card shows the build of the last worker to complete a workflow task. Wanted: on each poller too; no browser, see below | S |
-| Reset options | No choice of what to reapply, and no statement of which events are discarded | S |
+| ✓ Reset options | Done: one form with the reason and Exclude Signals / Exclude Updates, as in the web UI. Still wanted: a statement of which events the reset discards | S |
 | Query | Built: `<leader>cq` picks a handler from the workflow's own `__temporal_workflow_metadata`, falls back to the names an older SDK's refusal lists, then to a typed name, and shows the answer in the payload pane. `<leader>cs` shows the call stack through `__stack_trace`. Still wanted: `<leader>cQ` runs every handler and shows one object keyed by name; `<leader>cq` on a `V` selection runs one handler on each workflow, of one type, capped. Input waits for signal and update payloads and codec encode | M |
 | Batch over a query | Temporal's server-side batch, with a `CountWorkflowExecutions` dry run and the count typed to confirm | M |
 | ✓ Child and parent navigation | Done: `gc` on a child's row opens its history, `gp` opens the parent, `<C-o>` comes back | S |
+| ✓ Links Temporal does not record | Done: `gl` asks the program `[links] command` names which workflows a row points to, such as one started from an activity, and opens it or a picker; `<C-o>` comes back | S |
 
 ## 0.7 · Infrastructure and sharing
 

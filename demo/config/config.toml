@@ -9,5 +9,13 @@ endpoint = "http://127.0.0.1:7799"
 [source]
 command = "@DEMO@/find-source.sh"
 
+# gl in a history: from a shipment's open_invoice to its invoice, and back.
+[links]
+command = "@DEMO@/find-links.sh"
+
+# The recordings are made in a terminal with a Nerd Font.
+[display]
+icons = true
+
 [profile.sample]
 accent = "green"

@@ -10,22 +10,20 @@ A keyboard-driven terminal client for <a href="https://temporal.io">Temporal</a>
 
 <p align="center">
   <a href="https://crates.io/crates/tmprl"><img alt="crates.io" src="https://img.shields.io/crates/v/tmprl"></a>
+  <a href="https://crates.io/crates/tmprl"><img alt="Downloads" src="https://img.shields.io/crates/d/tmprl"></a>
+  <a href="https://github.com/arisros/tmprl/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/arisros/tmprl"></a>
   <a href="https://github.com/arisros/tmprl"><img alt="GitHub" src="https://img.shields.io/badge/github-arisros%2Ftmprl-blue?logo=github"></a>
   <a href="https://docs.rs/tmprl-core"><img alt="docs.rs" src="https://img.shields.io/docsrs/tmprl-core?label=docs"></a>
   <a href="https://github.com/arisros/tmprl/blob/main/LICENSE"><img alt="License: MIT" src="https://img.shields.io/crates/l/tmprl"></a>
   <a href="https://github.com/arisros/tmprl/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/arisros/tmprl/actions/workflows/ci.yml/badge.svg"></a>
+  <a href="https://github.com/arisros/tmprl/actions/workflows/audit.yml"><img alt="Audit" src="https://github.com/arisros/tmprl/actions/workflows/audit.yml/badge.svg"></a>
   <a href="https://deps.rs/repo/github/arisros/tmprl"><img alt="Dependencies" src="https://deps.rs/repo/github/arisros/tmprl/status.svg"></a>
   <a href="https://codecov.io/gh/arisros/tmprl"><img alt="Coverage" src="https://codecov.io/gh/arisros/tmprl/graph/badge.svg"></a>
   <img alt="Rust 1.95+" src="https://img.shields.io/badge/rust-1.95%2B-orange">
+  <a href="https://github.com/sponsors/arisros"><img alt="Sponsor" src="https://img.shields.io/badge/sponsor-%E2%99%A5-ea4aaa?logo=githubsponsors"></a>
 </p>
 
 ![A recorded tmprl session: a query, a failed history with its payload, the info card, gf through the places the event passed to the code, the timeline, the dashboard, and a workflow that keeps retrying](https://raw.githubusercontent.com/arisros/tmprl/main/docs/img/demo.gif)
-
-![The timeline view of a history, with the payload pane below it](https://raw.githubusercontent.com/arisros/tmprl/main/docs/img/timeline.png)
-
-<sub>Both are the [sample cluster](demo/README.md): a made-up freight forwarder on a local
-dev server, with invented names and addresses. `demo/run.sh up` starts it and
-`vhs demo/demo.tape` records them again.</sub>
 
 ## Quickstart
 
@@ -59,6 +57,55 @@ tmprl --log ~/tmprl.log                     # every message, with the gRPC statu
 tmprl --config-path                         # every file tmprl reads, and whether it exists
 ```
 
+## A tour
+
+**Workflows.** A query bar that takes any visibility query, counts by status, and the row
+under the cursor previewed beside the list from the list reply alone, so moving costs no
+request. `gi` hides the preview.
+
+![The failed workflows of a namespace, with the one under the cursor previewed on the right](https://raw.githubusercontent.com/arisros/tmprl/main/docs/img/workflows.png)
+
+**Histories.** A history opens on the timeline, the way the web UI draws it, with the info
+card above and the payloads of the row under the cursor beside it, decoded. `]f` jumps to the
+next failure; `<Space>G` trades the timeline for the outline, one row per activity, timer or
+child with its attempts and outcome.
+
+![A failed history on the timeline, at the activity that timed out, with its failure and input](https://raw.githubusercontent.com/arisros/tmprl/main/docs/img/timeline.png)
+
+![The same history as an outline](https://raw.githubusercontent.com/arisros/tmprl/main/docs/img/outline.png)
+
+**Following a link.** `gc` and `gp` follow a child and its parent. When one workflow starts
+another from an activity or through a queue, Temporal records no link, only an id in a
+payload: `gl` asks a program you name which workflows the row points to, and opens it.
+`<C-o>` comes back. Here a shipment's `open_invoice` started its invoice, and
+[`demo/find-links.sh`](demo/find-links.sh), one `jq` line, follows it both ways.
+
+![A shipment at its open_invoice activity, whose result names the invoice workflow](https://raw.githubusercontent.com/arisros/tmprl/main/docs/img/links-from.png)
+
+![gl opened the invoice, whose input names the shipment it came from](https://raw.githubusercontent.com/arisros/tmprl/main/docs/img/links.png)
+
+**The code behind it.** `gf` lists the places an event passes through and opens the one you
+pick in `$EDITOR`, at the line, in the project's root, so the editor's own language server
+and `gd` work from there.
+
+![nvim opened by gf on the sample's activities, after gd followed a call to its definition](https://raw.githubusercontent.com/arisros/tmprl/main/docs/img/editor.png)
+
+**The dashboard.** `gd`: counts, failures and completions per minute, the types failing most,
+task queues and their pollers, recent failures, and the activities being retried with their
+attempt and when the next try is due. `Enter` on a row opens it.
+
+![The dashboard of the sample cluster](https://raw.githubusercontent.com/arisros/tmprl/main/docs/img/dashboard.png)
+
+**Schedules.** `gs` lists them; pause, trigger, delete, backfill and create go through the
+same dialog as every other mutation.
+
+![A backfill of a schedule over the last seven days, typed in its dialog](https://raw.githubusercontent.com/arisros/tmprl/main/docs/img/backfill.png)
+
+**Windows.** Splits and tabs, each with its own screen, so the failed list can stay on the
+left while their histories open on the right.
+
+![The failed workflows on the left and one of their histories on the right](https://raw.githubusercontent.com/arisros/tmprl/main/docs/img/windows.png)
+
 ## Keys
 
 ![The ? help overlay](https://raw.githubusercontent.com/arisros/tmprl/main/docs/img/help.png)
@@ -69,9 +116,9 @@ tmprl --config-path                         # every file tmprl reads, and whethe
 | `i` `Enter` | edit / apply the query | `<Space>ff` | find a workflow |
 | `V` | select rows | `<C-o>` `<C-i>` | jumplist |
 | `za` `zR` `zM` | fold / expand / collapse | `zp` | show workflow tasks |
-| `<Space>G` | timeline, like the web UI | `zg` | fold idle time |
+| `<Space>G` | timeline or outline; a history opens on the timeline | `zg` | fold idle time |
 | `]f` `[f` | next / previous failure | `F` | follow, like `tail -f` |
-| `K` | payloads and the full failure | `!` | pipe them through `jq` |
+| `K` | hide or show the payloads and the full failure | `!` | pipe them through `jq` |
 | `<C-w>j` | into the payload pane, `j` `k` `<C-d>` `<C-f>` `gg` `G` scroll it | `<Esc>` | back to the list |
 | `y` `Y` | yank value or id / row | `<Space>y{a,i,r}` | yank payloads |
 | `<Space>yw` | yank the workflow id | `<Space>yR` | yank the run id |
@@ -116,7 +163,7 @@ A history opens with a card under the workflow bar (`gi` hides it): each pending
 who polls the task queue or that nobody does, then timing, lineage, memo and search
 attributes.
 
-![The gi info card over a failed history: what it waits on, the SDK and the worker, and the activity's payload decoded and coloured](https://raw.githubusercontent.com/arisros/tmprl/main/docs/img/info.png)
+![The info card of a workflow whose activity keeps panicking: the retry it waits on, its attempt and last failure, the SDK, the worker and the poller, and the activity's payload decoded](https://raw.githubusercontent.com/arisros/tmprl/main/docs/img/info.png)
 
 ## Going to the source
 
@@ -143,16 +190,18 @@ one is installed.
 
 ## Mutations
 
-Every destructive action shows the equivalent `temporal` CLI command before it runs, and is
-appended to `~/.local/state/tmprl/audit.jsonl` with the profile and cluster address.
+Every mutation, from cancel to reset, opens one dialog that shows the equivalent `temporal`
+command before it runs and is appended to `~/.local/state/tmprl/audit.jsonl` with the profile
+and cluster address. What it still needs is a field of the dialog: the reason, the signal or
+update name, the backfill window, and the word a loss costs. An empty or wrong field turns red
+and says why, and nothing is sent. A `readonly` profile refuses before the dialog opens.
 
-```
-Terminate 3 workflows
-  temporal workflow terminate --namespace prod --workflow-id order-1 --reason "…"
-  type `3` to confirm   Esc to cancel
-```
+![The reset dialog: the reset point, the reason, the Exclude Signals and Exclude Updates boxes, the equivalent command and the buttons](https://raw.githubusercontent.com/arisros/tmprl/main/docs/img/reset.png)
 
-`V` a range first and the action applies to every selected row, one request each.
+`V` a range first and the action applies to every selected row, one request each; a batch
+that ends or changes workflows costs their count, typed.
+
+![Terminating three selected workflows: the reason, the count to type, and the command for the first](https://raw.githubusercontent.com/arisros/tmprl/main/docs/img/terminate.png)
 
 ## Config
 
@@ -185,6 +234,9 @@ mouse = true              # the wheel scrolls, a click selects, a second click o
 command = "~/bin/find-source"   # the resolver gf asks where an event's code is
 roots   = ["~/src/orders"]      # with no resolver, where gf looks; the repository tmprl runs in by default
 lsp     = true                  # gf also asks the repository's language server (gopls, jdtls, …) when it is installed
+
+[links]
+command = "~/bin/find-links"    # asked by gl which workflows a row points to
 
 [display]
 colors = "truecolor"      # or "16" or "none"; "auto", the default, reads NO_COLOR and COLORTERM
@@ -273,10 +325,11 @@ TMPRL_REQUIRE_SERVER=1 cargo test  # what CI runs
 - [x] line editing and paste in every prompt, child and parent navigation, queries and the call stack
 - [x] a header that says where you are, a workflow bar, and an info card: timeouts, lineage, pending work, memo, search attributes
 - [x] `gf` to the code behind an event and the places it passed through, who runs a workflow on the info card, payloads coloured like `jq -C`, a splash while connecting
+- [x] a history that opens on the timeline with its card and payloads, a preview beside the workflow list, `gl` across links Temporal does not record, and one dialog for every mutation, reset's reapply choices included
 
 | Next | |
 |---|---|
-| 0.6 | help that knows the screen, saving the query bar as a view, retry policies, run chains, signal and update payloads, a task queue view, build ids on pollers, reset options, batch over a query |
+| 0.6 | help that knows the screen, saving the query bar as a view, retry policies, run chains, signal and update payloads, a task queue view, build ids on pollers, batch over a query |
 | 0.7 | export, a history opened from a file, headless `--exec` with JSON output |
 | 0.8 | quickfix, marks, diff, macros |
 
