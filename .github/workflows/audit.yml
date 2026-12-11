@@ -1,0 +1,23 @@
+name: Audit
+
+on:
+  push:
+    branches: [main]
+    paths: [Cargo.lock, Cargo.toml, "crates/*/Cargo.toml", deny.toml, .github/workflows/audit.yml]
+  pull_request:
+    paths: [Cargo.lock, Cargo.toml, "crates/*/Cargo.toml", deny.toml, .github/workflows/audit.yml]
+  # Advisories are published against code that has not changed, so main is checked daily too.
+  schedule:
+    - cron: "17 3 * * *"
+  workflow_dispatch:
+
+jobs:
+  advisories:
+    name: cargo deny advisories
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: EmbarkStudios/cargo-deny-action@v2
+        with:
+          command: check advisories

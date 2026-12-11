@@ -34,6 +34,12 @@ repository root before pushing.
 
 `cargo test --all-features` runs the same tests as the last row without the coverage report.
 
+The Audit workflow runs `cargo deny check advisories` when a pull request touches `Cargo.lock`,
+a `Cargo.toml` or `deny.toml`, and on `main` once a day, since an advisory can be published
+against code nobody changed. A failure names the advisory and the patched version: update the
+crate with `cargo update -p <crate>`. An advisory that does not apply to tmprl goes in
+`deny.toml`'s `ignore` list with its id and the reason.
+
 ## Tests, with and without a server
 
 Only the tests in `crates/tmprl-client/tests/live.rs` need a server. Everything else runs
