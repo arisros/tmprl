@@ -1,1 +1,0 @@
-- **Every mutation has one dialog, like reset's**: terminate's reason, the signal or update name, the backfill window and the word a delete costs are fields of the dialog instead of a prompt before it, with `Tab` between them, the buttons, the equivalent command and a red field saying what is missing. The new schedule form is drawn the same way.
