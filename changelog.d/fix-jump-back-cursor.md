@@ -1,1 +1,0 @@
-- **Fix**: `<C-o>` back to a history after `gl`, `gc`, `gp` or any other jump landed on its first row instead of the row it left. It now comes back to that row.

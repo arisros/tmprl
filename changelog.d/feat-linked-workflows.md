@@ -1,1 +1,0 @@
-- **`gl` follows links Temporal does not record**: when a workflow starts another from an activity or through a queue, `gl` asks the program `[links] command` names which workflows the row points to, with the payloads decoded, and opens the one it prints or a picker over several. `<C-o>` comes back.

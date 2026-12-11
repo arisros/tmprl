@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.7.0 — 2026-12-11
+
+- **`gl` follows links Temporal does not record**: when a workflow starts another from an activity or through a queue, `gl` asks the program `[links] command` names which workflows the row points to, with the payloads decoded, and opens the one it prints or a picker over several. `<C-o>` comes back.
+- **A history opens with everything on screen**: the timeline, the info card and the payload pane are shown from the start. `<leader>G`, `gi` and `K` still turn each one off, and it stays off for the next history.
+- **The workflow list previews the row under the cursor**: from 110 columns a pane on the right shows its status, timing, history size, lineage, search attributes and memo, from the list reply alone, so moving the cursor costs no request. `gi` hides it.
+- **The keys to start from are easy to spot**: `?`, `Space` and `:` sit on the statusline as key caps in the accent colour, and the `gi` hints name their key the same way.
+- **Every mutation has one dialog, like reset's**: terminate's reason, the signal or update name, the backfill window and the word a delete costs are fields of the dialog instead of a prompt before it, with `Tab` between them, the buttons, the equivalent command and a red field saying what is missing. The new schedule form is drawn the same way.
+- **Reset is one form, as in the web UI**: `<leader>mr` opens the reason, Exclude Signals and Exclude Updates (both ticked) and the Reset and Cancel buttons in one dialog, with the equivalent `temporal` command following every change. Signals and updates that came after the reset point are no longer reapplied unless you untick them.
+- **A reset says where it went**: when it lands, tmprl opens the new run and follows it, and the note names the new run. The workflow bar marks **↺ RESET RUN** and **↺ WAS RESET**, the info card names the run on the other end, and the workflow task a reset fails no longer counts as a failure.
+- **The workflow bar catches up when a followed workflow closes**: its status no longer reads Running after the run has finished.
+- **Security fixes in the TLS stack and JSON parsing**: rustls, rustls-webpki, serde_json, tokio and url are updated past published advisories, including a TLS key exchange downgrade, acceptance of distrusted intermediate certificates, and a stack overflow on deeply nested JSON from the server.
+- **Fix**: `<C-o>` back to a history after `gl`, `gc`, `gp` or any other jump landed on its first row instead of the row it left. It now comes back to that row.
+
 ## 0.6.0 — 2026-11-21
 
 - **`gf` finds an activity by its name**: with no resolver and no stack trace, such as a Go
