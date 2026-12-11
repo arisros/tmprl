@@ -260,7 +260,7 @@ pub enum Msg {
     Mutated {
         mutation: Box<Mutation>,
         sent_to: (String, String),
-        result: Result<(), Fault>,
+        result: Result<Option<String>, Fault>,
         batch: Option<(usize, usize)>,
     },
     Decoded(Result<Vec<(u64, Payload)>, Fault>),
@@ -316,9 +316,10 @@ pub enum Msg {
     },
 }
 
-fn audit_outcome(result: &Result<(), Fault>) -> String {
+fn audit_outcome(result: &Result<Option<String>, Fault>) -> String {
     match result {
-        Ok(()) => "ok".to_string(),
+        Ok(None) => "ok".to_string(),
+        Ok(Some(run)) => format!("ok, new run {run}"),
         Err(e) => format!("failed: {e}"),
     }
 }
@@ -713,7 +714,8 @@ impl App {
             } => {
                 self.audit_to(&mutation, &audit_outcome(&result), &sent_to);
                 match result {
-                    Ok(()) => {
+                    Ok(Some(new_run)) if batch.is_none() => self.reset_done(&mutation, new_run),
+                    Ok(_) => {
                         self.note = Some((
                             match batch {
                                 Some((done, total)) => {
@@ -853,6 +855,7 @@ impl App {
                         } else if self.view.following {
                             self.stop_following();
                             self.view.pending.clear();
+                            self.load_describe();
                             self.note =
                                 Some(("workflow closed, follow stopped".into(), Note::Info));
                         }
@@ -876,6 +879,14 @@ impl App {
                         self.clamp_cursor();
                         self.maybe_decode();
                         self.continue_scan(generation);
+                        if let Some(said) = self.view.follow_on_load.take()
+                            && !self.view.following
+                            && !(self.view.history_token.is_empty() && self.workflow_is_closed())
+                        {
+                            self.start_following();
+                            self.note =
+                                Some((format!("{said} · following, F to stop"), Note::Info));
+                        }
                     }
                     Err(e) => {
                         self.scan = None;

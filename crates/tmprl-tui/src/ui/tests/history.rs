@@ -189,3 +189,107 @@ fn a_pending_entry_for_another_activity_changes_nothing() {
     assert!(!out.contains("×4"), "matched the wrong activity:\n{out}");
     assert!(!out.contains("card declined"), "{out}");
 }
+
+fn resetting() -> App {
+    use tmprl_core::history::Outcome;
+    let mut app = app_with_history();
+    let mut events = app.view.history.value().unwrap().events().to_vec();
+    events[2].outcome = Outcome::Completed;
+    let groups = tmprl_core::history::group_events(&events);
+    app.view.history = Loadable::loaded(tmprl_core::outline::Outline::new(events, groups));
+    app.run("motion.bottom", None);
+    app.run("workflow.reset", None);
+    app
+}
+
+#[test]
+fn the_reset_dialog_holds_the_point_the_reason_the_boxes_the_command_and_the_buttons() {
+    let mut app = resetting();
+    let out = draw(&mut app, 120, 40);
+    for want in [
+        " reset workflow ",
+        "↺ RESET",
+        "order-1001",
+        "reset point",
+        "event 3",
+        "reason",
+        "why, for the audit log",
+        "[x] Exclude Signals that happened after the reset point",
+        "[x] Exclude Updates that happened after the reset point",
+        "the equivalent command:",
+        "--reapply-exclude",
+        "Reset",
+        "Cancel",
+        "Tab next",
+    ] {
+        assert!(out.contains(want), "{want} missing:\n{out}");
+    }
+    assert!(out.contains("▶ reason"), "the reason has the focus:\n{out}");
+}
+
+#[test]
+fn the_focused_control_is_marked_and_the_reset_button_lights_up_in_warn() {
+    let mut app = resetting();
+    for ch in "bad deploy".chars() {
+        app.handle(crate::app::Msg::Key(Chord::ch(ch)));
+    }
+    for _ in 0..3 {
+        app.handle(crate::app::Msg::Key(Chord::plain(tmprl_core::Key::Tab)));
+    }
+    let mut term = Terminal::new(TestBackend::new(120, 40)).unwrap();
+    term.draw(|f| crate::ui::render(f, &mut app)).unwrap();
+    let buf = term.backend().buffer().clone();
+    let (x, y) = (0..40u16)
+        .find_map(|y| {
+            let row: String = (0..120u16).map(|x| buf[(x, y)].symbol()).collect();
+            row.find(" Reset ")
+                .filter(|_| row.contains("Cancel"))
+                .map(|i| (row[..i].chars().count() as u16 + 1, y))
+        })
+        .expect("the buttons");
+    assert_eq!(
+        buf[(x, y)].bg,
+        app.theme.warn.fg.unwrap(),
+        "Reset is focused"
+    );
+
+    let out = draw(&mut app, 120, 40);
+    assert!(out.contains("bad deploy"), "{out}");
+    assert!(out.contains("--reason 'bad deploy'"), "{out}");
+}
+
+#[test]
+fn enter_without_a_reason_says_it_is_required() {
+    let mut app = resetting();
+    app.handle(crate::app::Msg::Key(Chord::plain(tmprl_core::Key::Enter)));
+    let out = draw(&mut app, 120, 40);
+    assert!(out.contains("a reason is required"), "{out}");
+}
+
+#[test]
+fn a_run_made_by_a_reset_wears_a_badge_and_names_its_origin() {
+    let mut app = app_with_history();
+    let info = tmprl_core::info::WorkflowInfo {
+        workflow_id: "order-1001".into(),
+        run_id: "run-1".into(),
+        last_reset_time: Some(0),
+        ..Default::default()
+    };
+    app.view.info = Loadable::loaded(info.clone());
+    app.view.show_info = true;
+    let out = draw(&mut app, 140, 30);
+    assert!(out.contains("↺ RESET RUN"), "{out}");
+    assert!(out.contains("reset "), "{out}");
+
+    app.view.info = Loadable::loaded(tmprl_core::info::WorkflowInfo {
+        reset_run_id: "run-2".into(),
+        last_reset_time: None,
+        ..info
+    });
+    let out = draw(&mut app, 140, 30);
+    assert!(out.contains("↺ WAS RESET"), "{out}");
+    assert!(
+        out.contains("reset to") && out.contains("run run-2"),
+        "{out}"
+    );
+}

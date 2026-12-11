@@ -1,6 +1,39 @@
 //! Things that change a cluster, and the confirmation that stands in front of them.
 
+use crate::key::{Chord, Key};
+use crate::line::LineEdit;
 use crate::timerange::{Overlap, TimeRange, to_rfc3339};
+
+/// What a reset leaves out of the new run, of what reached the old one after the reset point.
+/// Both are on by default, as the web UI's reset dialog is usually filled in.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Reapply {
+    pub signals: bool,
+    pub updates: bool,
+}
+
+impl Default for Reapply {
+    fn default() -> Self {
+        Self {
+            signals: true,
+            updates: true,
+        }
+    }
+}
+
+impl Reapply {
+    /// In the `temporal` CLI's spelling, which repeats the flag.
+    pub fn excluded(self) -> Vec<&'static str> {
+        let mut out = Vec::new();
+        if self.signals {
+            out.push("Signal");
+        }
+        if self.updates {
+            out.push("Update");
+        }
+        out
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Mutation {
@@ -33,6 +66,7 @@ pub enum Mutation {
         run_id: String,
         event_id: i64,
         reason: String,
+        exclude: Reapply,
     },
     Update {
         namespace: String,
@@ -236,12 +270,21 @@ impl Mutation {
                 out
             }
             Mutation::Reset {
-                event_id, reason, ..
-            } => format!(
-                "{} --event-id {event_id} --reason {}",
-                base("reset", self),
-                shell_quote(reason)
-            ),
+                event_id,
+                reason,
+                exclude,
+                ..
+            } => {
+                let mut out = format!(
+                    "{} --event-id {event_id} --reason {}",
+                    base("reset", self),
+                    shell_quote(reason)
+                );
+                for kind in exclude.excluded() {
+                    out.push_str(&format!(" --reapply-exclude {kind}"));
+                }
+                out
+            }
             Mutation::Update { name, input, .. } => {
                 let mut out = format!(
                     "temporal workflow update execute --namespace {} --workflow-id {} \
@@ -356,11 +399,130 @@ pub struct Confirm {
     pub mutations: Vec<Mutation>,
     pub typed_word: Option<String>,
     pub entered: String,
+    pub reset: Option<ResetForm>,
+}
+
+/// The reset confirmation is also where its reason and reapply choices are filled in.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ResetForm {
+    pub reason: LineEdit,
+    pub focus: ResetFocus,
+    pub reason_missing: bool,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ResetFocus {
+    Reason,
+    ExcludeSignals,
+    ExcludeUpdates,
+    Reset,
+    Cancel,
+}
+
+impl ResetFocus {
+    const ORDER: [ResetFocus; 5] = [
+        ResetFocus::Reason,
+        ResetFocus::ExcludeSignals,
+        ResetFocus::ExcludeUpdates,
+        ResetFocus::Reset,
+        ResetFocus::Cancel,
+    ];
+
+    fn step(self, by: isize) -> Self {
+        let at = Self::ORDER.iter().position(|f| *f == self).unwrap_or(0) as isize;
+        let n = Self::ORDER.len() as isize;
+        Self::ORDER[(at + by).rem_euclid(n) as usize]
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Answer {
+    Pending,
+    Confirmed,
+    Cancelled,
 }
 
 impl Confirm {
     pub fn new(mutation: Mutation) -> Self {
         Self::batch(vec![mutation])
+    }
+
+    pub fn reset(mutation: Mutation) -> Self {
+        let reason = match &mutation {
+            Mutation::Reset { reason, .. } => reason.as_str(),
+            _ => "",
+        };
+        let form = ResetForm {
+            reason: LineEdit::from(reason),
+            focus: ResetFocus::Reason,
+            reason_missing: false,
+        };
+        Self {
+            reset: Some(form),
+            ..Self::new(mutation)
+        }
+    }
+
+    pub fn exclude(&self) -> Reapply {
+        match self.mutations.first() {
+            Some(Mutation::Reset { exclude, .. }) => *exclude,
+            _ => Reapply {
+                signals: false,
+                updates: false,
+            },
+        }
+    }
+
+    pub fn reset_key(&mut self, chord: Chord) -> Answer {
+        let Some(form) = self.reset.as_mut() else {
+            return Answer::Pending;
+        };
+        let plain = chord.mods.is_none();
+        match chord.key {
+            Key::Esc => return Answer::Cancelled,
+            Key::Tab | Key::Down => form.focus = form.focus.step(1),
+            Key::BackTab | Key::Up => form.focus = form.focus.step(-1),
+            Key::Left | Key::Right
+                if matches!(form.focus, ResetFocus::Reset | ResetFocus::Cancel) =>
+            {
+                form.focus = match form.focus {
+                    ResetFocus::Reset => ResetFocus::Cancel,
+                    _ => ResetFocus::Reset,
+                };
+            }
+            Key::Enter if form.focus == ResetFocus::Cancel => return Answer::Cancelled,
+            Key::Enter if form.reason.as_str().trim().is_empty() => {
+                form.reason_missing = true;
+                form.focus = ResetFocus::Reason;
+            }
+            Key::Enter => return Answer::Confirmed,
+            Key::Char(' ' | 'x')
+                if plain
+                    && matches!(
+                        form.focus,
+                        ResetFocus::ExcludeSignals | ResetFocus::ExcludeUpdates
+                    ) =>
+            {
+                let signals = form.focus == ResetFocus::ExcludeSignals;
+                if let Some(Mutation::Reset { exclude, .. }) = self.mutations.first_mut() {
+                    if signals {
+                        exclude.signals = !exclude.signals;
+                    } else {
+                        exclude.updates = !exclude.updates;
+                    }
+                }
+            }
+            _ if form.focus == ResetFocus::Reason => {
+                form.reason.key(chord);
+                form.reason_missing = false;
+                let text = form.reason.as_str().trim().to_string();
+                if let Some(Mutation::Reset { reason, .. }) = self.mutations.first_mut() {
+                    *reason = text;
+                }
+            }
+            _ => {}
+        }
+        Answer::Pending
     }
 
     pub fn batch(mutations: Vec<Mutation>) -> Self {
@@ -375,6 +537,7 @@ impl Confirm {
             mutations,
             typed_word,
             entered: String::new(),
+            reset: None,
         }
     }
 
@@ -587,23 +750,113 @@ mod tests {
         assert_eq!(shell_quote("has space"), "'has space'");
     }
 
-    #[test]
-    fn a_reset_names_the_event_it_goes_back_to() {
-        let m = Mutation::Reset {
+    fn reset(reason: &str) -> Mutation {
+        Mutation::Reset {
             namespace: "default".into(),
             workflow_id: "order-1".into(),
             run_id: "r".into(),
             event_id: 9,
-            reason: "bad deploy".into(),
-        };
+            reason: reason.into(),
+            exclude: Reapply::default(),
+        }
+    }
+
+    fn press(c: &mut Confirm, keys: &[Key]) -> Answer {
+        let mut last = Answer::Pending;
+        for k in keys {
+            last = c.reset_key(Chord::plain(*k));
+        }
+        last
+    }
+
+    #[test]
+    fn a_reset_names_the_event_it_goes_back_to_and_what_it_leaves_out() {
+        let m = reset("bad deploy");
         assert_eq!(
             m.cli(),
             "temporal workflow reset --namespace default --workflow-id order-1 --run-id r \
-             --event-id 9 --reason 'bad deploy'"
+             --event-id 9 --reason 'bad deploy' --reapply-exclude Signal --reapply-exclude Update"
         );
         assert!(m.is_destructive());
         assert!(!m.destroys_history(), "the history is still there");
         assert_eq!(Confirm::new(m).typed_word, None);
+    }
+
+    #[test]
+    fn a_reset_reapplying_everything_says_nothing_about_it() {
+        let Mutation::Reset { mut exclude, .. } = reset("x") else {
+            unreachable!()
+        };
+        exclude.signals = false;
+        exclude.updates = false;
+        assert!(exclude.excluded().is_empty());
+        exclude.updates = true;
+        assert_eq!(exclude.excluded(), ["Update"]);
+    }
+
+    #[test]
+    fn the_reset_form_edits_the_reason_into_the_command_as_it_is_typed() {
+        let mut c = Confirm::reset(reset(""));
+        assert_eq!(c.reset.as_ref().unwrap().focus, ResetFocus::Reason);
+        for ch in "bad deploy".chars() {
+            c.reset_key(Chord::ch(ch));
+        }
+        assert!(
+            c.first().cli().contains("--reason 'bad deploy'"),
+            "{}",
+            c.first().cli()
+        );
+    }
+
+    #[test]
+    fn the_reset_form_will_not_confirm_without_a_reason() {
+        let mut c = Confirm::reset(reset(""));
+        assert_eq!(press(&mut c, &[Key::Tab, Key::Enter]), Answer::Pending);
+        let form = c.reset.as_ref().unwrap();
+        assert!(form.reason_missing);
+        assert_eq!(
+            form.focus,
+            ResetFocus::Reason,
+            "back to the field that is missing"
+        );
+    }
+
+    #[test]
+    fn space_ticks_a_box_and_tab_walks_every_control_round() {
+        let mut c = Confirm::reset(reset("why"));
+        press(&mut c, &[Key::Tab]);
+        c.reset_key(Chord::ch(' '));
+        assert!(!c.exclude().signals);
+        assert!(c.exclude().updates);
+        assert!(!c.first().cli().contains("Signal"), "{}", c.first().cli());
+
+        press(&mut c, &[Key::Tab, Key::Tab, Key::Tab, Key::Tab]);
+        assert_eq!(c.reset.as_ref().unwrap().focus, ResetFocus::Reason);
+        press(&mut c, &[Key::BackTab]);
+        assert_eq!(c.reset.as_ref().unwrap().focus, ResetFocus::Cancel);
+        press(&mut c, &[Key::Tab]);
+        c.reset_key(Chord::ch(' '));
+        assert!(!c.exclude().signals, "a space in the reason is text");
+    }
+
+    #[test]
+    fn enter_confirms_from_anywhere_but_the_cancel_button() {
+        let mut c = Confirm::reset(reset("why"));
+        assert_eq!(press(&mut c, &[Key::Enter]), Answer::Confirmed);
+
+        let mut c = Confirm::reset(reset("why"));
+        assert_eq!(
+            press(&mut c, &[Key::BackTab, Key::Enter]),
+            Answer::Cancelled
+        );
+
+        let mut c = Confirm::reset(reset("why"));
+        assert_eq!(
+            press(&mut c, &[Key::BackTab, Key::Left, Key::Enter]),
+            Answer::Confirmed,
+            "the arrows move between the buttons"
+        );
+        assert_eq!(press(&mut c, &[Key::Esc]), Answer::Cancelled);
     }
 
     #[test]
@@ -648,16 +901,7 @@ mod tests {
                 "cancelled",
             ),
             (terminate("x"), "terminated"),
-            (
-                Mutation::Reset {
-                    namespace: "d".into(),
-                    workflow_id: "w".into(),
-                    run_id: "r".into(),
-                    event_id: 1,
-                    reason: "x".into(),
-                },
-                "reset",
-            ),
+            (reset("x"), "reset"),
         ] {
             assert_eq!(m.past_tense(), expected);
         }

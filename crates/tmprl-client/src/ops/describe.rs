@@ -97,6 +97,10 @@ fn described_from(resp: DescribeWorkflowExecutionResponse) -> Described {
                 .unwrap_or_default(),
         );
     }
+    if let Some(x) = resp.workflow_extended_info {
+        info.reset_run_id = x.reset_run_id;
+        info.last_reset_time = x.last_reset_time.map(epoch_millis);
+    }
     Described { info, pending }
 }
 
@@ -305,5 +309,23 @@ mod tests {
         assert_eq!(info.pending_children[0].parent_close_policy, "abandon");
         assert_eq!(info.workflow_task.map(|t| t.state), Some("started"));
         assert!(d.pending.is_empty());
+    }
+
+    #[test]
+    fn the_extended_info_carries_both_ends_of_a_reset() {
+        use temporalio_common::protos::temporal::api::workflow::v1::WorkflowExecutionExtendedInfo;
+        let d = described_from(DescribeWorkflowExecutionResponse {
+            workflow_extended_info: Some(WorkflowExecutionExtendedInfo {
+                reset_run_id: "run-1".into(),
+                last_reset_time: Some(prost_wkt_types::Timestamp {
+                    seconds: 5,
+                    nanos: 0,
+                }),
+                ..Default::default()
+            }),
+            ..Default::default()
+        });
+        assert_eq!(d.info.reset_run_id, "run-1");
+        assert_eq!(d.info.last_reset_time, Some(5_000));
     }
 }

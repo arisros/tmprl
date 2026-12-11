@@ -6,7 +6,8 @@ use ratatui::style::{Color, Modifier, Style};
 use ratatui::text::{Line, Span};
 use ratatui::widgets::{Block, Borders, Paragraph};
 use tmprl_core::Loadable;
-use tmprl_core::info::{self, Card, Wait};
+use tmprl_core::history;
+use tmprl_core::info::{self, Card, ResetMark, Wait};
 use tmprl_core::worker::{Language, WorkerInfo};
 
 use super::{status_style, truncate};
@@ -190,6 +191,13 @@ fn bar_line<'a>(view: &View, t: &Theme, icons: bool, width: usize) -> Line<'a> {
             vec![Span::styled(format!(" {} ", row.workflow_id), t.fg)],
         ),
     ];
+    if let Some(mark) = reset_mark(view) {
+        let text = match mark {
+            ResetMark::Made => " ↺ RESET RUN ",
+            ResetMark::Replaced => " ↺ WAS RESET ",
+        };
+        segments.insert(1, (0, vec![Span::styled(text, t.badge(t.warn))]));
+    }
     if icons && let Some(lang) = WorkerInfo::from_history(&view.history_events).language() {
         segments.insert(
             2,
@@ -285,7 +293,18 @@ fn card(view: &View, icons: bool, stamp: &dyn Fn(i64) -> String) -> Option<Card>
         .extend(worker.facts(view.pollers.as_deref(), now, |lang| {
             icons.then(|| icon(lang))
         }));
+    let origin = history::reset_origin(&view.history_events);
+    card.wide
+        .splice(0..0, info.reset_facts(origin.as_ref(), stamp));
     Some(card)
+}
+
+fn reset_mark(view: &View) -> Option<ResetMark> {
+    let origin = history::reset_origin(&view.history_events);
+    match view.info.value() {
+        Some(info) => info.reset_mark(origin.as_ref()),
+        None => origin.map(|_| ResetMark::Made),
+    }
 }
 
 fn icon(lang: Language) -> &'static str {
@@ -473,8 +492,13 @@ fn styled_card<'a>(view: &View, app: &App, t: &Theme, width: usize) -> Vec<Line<
         } else {
             t.fg
         };
+        let label_style = if label.starts_with("reset") {
+            t.warn.add_modifier(Modifier::BOLD)
+        } else {
+            t.dim
+        };
         let mut spans = vec![indent()];
-        spans.extend(cell(label, left, value, room, t.dim, style));
+        spans.extend(cell(label, left, value, room, label_style, style));
         lines.push(Line::from(spans));
     }
 

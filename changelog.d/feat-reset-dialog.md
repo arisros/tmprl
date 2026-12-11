@@ -1,0 +1,3 @@
+- **Reset is one form, as in the web UI**: `<leader>mr` opens the reason, Exclude Signals and Exclude Updates (both ticked) and the Reset and Cancel buttons in one dialog, with the equivalent `temporal` command following every change. Signals and updates that came after the reset point are no longer reapplied unless you untick them.
+- **A reset says where it went**: when it lands, tmprl opens the new run and follows it, and the note names the new run. The workflow bar marks **↺ RESET RUN** and **↺ WAS RESET**, the info card names the run on the other end, and the workflow task a reset fails no longer counts as a failure.
+- **The workflow bar catches up when a followed workflow closes**: its status no longer reads Running after the run has finished.

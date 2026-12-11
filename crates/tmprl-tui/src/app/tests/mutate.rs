@@ -284,7 +284,7 @@ fn a_batch_reports_progress_rather_than_each_row_in_turn() {
             run_id: "r1".into(),
         }),
         sent_to: ("prod".into(), "http://detached".into()),
-        result: Ok(()),
+        result: Ok(None),
         batch: Some((2, 3)),
     });
     let (msg, _) = app.note.clone().unwrap();
@@ -334,8 +334,9 @@ fn a_reset_resolves_to_a_workflow_task_the_cursor_is_not_on() {
 
     app.run("workflow.reset", None);
 
-    give_reason(&mut app);
+    assert!(app.prompt.is_none(), "the reason is a field of the dialog");
     let c = app.confirm.clone().expect("a confirmation");
+    assert!(c.reset.is_some());
     assert!(
         c.first().cli().contains("--event-id 3"),
         "should resolve back to the completed workflow task: {}",
@@ -344,11 +345,103 @@ fn a_reset_resolves_to_a_workflow_task_the_cursor_is_not_on() {
     assert!(c.first().is_destructive(), "a reset abandons work");
 }
 
+fn resetting() -> App {
+    use tmprl_core::history::{Category as C, GroupRef as G, Outcome as O, Role as R};
+    let mut app = on_a_workflow();
+    app.run("nav.open", None);
+    app.handle(Msg::History {
+        generation: app.view.generation,
+        result: Ok((
+            vec![
+                hev(1, G::Workflow, R::Opens, C::Workflow).with_subject("W"),
+                hev(2, G::Opened(2), R::Opens, C::WorkflowTask),
+                hev(3, G::Opened(2), R::Closes, C::WorkflowTask).with_outcome(O::Completed),
+                hev(4, G::Opened(4), R::Opens, C::Activity).with_subject("A"),
+            ],
+            Vec::new(),
+        )),
+    });
+    app.run("motion.bottom", None);
+    app.run("workflow.reset", None);
+    app
+}
+
+#[test]
+fn the_reset_dialog_takes_the_reason_and_both_exclusions_in_one_place() {
+    let mut app = resetting();
+    for ch in "bad deploy".chars() {
+        app.handle(Msg::Key(Chord::ch(ch)));
+    }
+    let cli = app.confirm.clone().unwrap().first().cli();
+    assert!(cli.contains("--reason 'bad deploy'"), "{cli}");
+    assert!(
+        cli.ends_with("--reapply-exclude Signal --reapply-exclude Update"),
+        "both boxes start ticked, as the web UI is usually filled in: {cli}"
+    );
+
+    app.handle(Msg::Key(Chord::plain(tmprl_core::Key::Tab)));
+    app.handle(Msg::Key(Chord::ch(' ')));
+    let cli = app.confirm.clone().unwrap().first().cli();
+    assert!(!cli.contains("Signal"), "{cli}");
+
+    app.handle(Msg::Key(Chord::plain(tmprl_core::Key::Enter)));
+    assert!(app.confirm.is_none(), "enter sends it");
+}
+
+#[test]
+fn a_reset_without_a_reason_stays_open_and_says_what_is_missing() {
+    let mut app = resetting();
+    app.handle(Msg::Key(Chord::plain(tmprl_core::Key::Enter)));
+    let c = app.confirm.clone().expect("still open");
+    assert!(c.reset.unwrap().reason_missing);
+
+    app.handle(Msg::Key(Chord::plain(tmprl_core::Key::Esc)));
+    assert!(app.confirm.is_none());
+    assert_eq!(app.note.clone().unwrap().0, "cancelled");
+}
+
+#[test]
+fn a_reset_that_lands_opens_the_new_run_and_says_so() {
+    let mut app = resetting();
+    let mutation = app.confirm.clone().unwrap().first().clone();
+    let old_run = app.view.viewing.clone().unwrap().run_id;
+    app.handle(Msg::Mutated {
+        mutation: Box::new(mutation),
+        sent_to: ("prod".into(), "http://detached".into()),
+        result: Ok(Some("0123456789abcdef".into())),
+        batch: None,
+    });
+    let viewing = app.view.viewing.clone().unwrap();
+    assert_eq!(viewing.run_id, "0123456789abcdef");
+    assert_ne!(viewing.run_id, old_run);
+    assert_eq!(app.view.screen, Screen::History);
+    let (msg, kind) = app.note.clone().unwrap();
+    assert_eq!(kind, Note::Info);
+    assert!(msg.contains("new run 01234567"), "{msg}");
+
+    app.handle(Msg::History {
+        generation: app.view.generation,
+        result: Ok((history_events(), b"more".to_vec())),
+    });
+    assert!(app.view.following, "the new run is followed as it runs");
+    let (msg, _) = app.note.clone().unwrap();
+    assert!(
+        msg.contains("new run 01234567") && msg.contains("following"),
+        "{msg}"
+    );
+
+    app.run("nav.jump-back", None);
+    assert_eq!(
+        app.view.viewing.clone().unwrap().run_id,
+        old_run,
+        "<C-o> goes back to the run that was reset"
+    );
+}
+
 #[test]
 fn a_reset_needs_a_history_and_says_so() {
     let mut app = on_a_workflow();
     app.run("workflow.reset", None);
-    give_reason(&mut app);
     assert!(app.confirm.is_none());
     let (msg, kind) = app.note.clone().unwrap();
     assert_eq!(kind, Note::Warn);
@@ -368,7 +461,6 @@ fn a_history_with_no_completed_task_cannot_be_reset() {
         )),
     });
     app.run("workflow.reset", None);
-    give_reason(&mut app);
     assert!(app.confirm.is_none(), "there is nowhere valid to reset to");
 }
 
@@ -421,7 +513,7 @@ fn a_finished_mutation_reports_and_refreshes() {
     app.handle(Msg::Mutated {
         mutation: Box::new(m),
         sent_to: ("prod".into(), "http://detached".into()),
-        result: Ok(()),
+        result: Ok(None),
         batch: None,
     });
     let (msg, kind) = app.note.clone().unwrap();
@@ -598,7 +690,7 @@ fn a_paused_schedule_shows_the_new_state_before_the_list_catches_up() {
             paused: true,
         }),
         sent_to: ("prod".into(), "http://detached".into()),
-        result: Ok(()),
+        result: Ok(None),
         batch: None,
     });
     assert!(app.view.schedule_rows()[0].paused);
@@ -631,7 +723,7 @@ fn a_test_run_captures_the_audit_line_instead_of_writing_the_real_log() {
             run_id: "r1".into(),
         }),
         sent_to: ("prod".into(), "http://detached".into()),
-        result: Ok(()),
+        result: Ok(None),
         batch: None,
     });
 
