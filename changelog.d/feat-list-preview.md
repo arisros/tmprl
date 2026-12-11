@@ -1,2 +1,3 @@
 - **A history opens with everything on screen**: the timeline, the info card and the payload pane are shown from the start. `<leader>G`, `gi` and `K` still turn each one off, and it stays off for the next history.
 - **The workflow list previews the row under the cursor**: from 110 columns a pane on the right shows its status, timing, history size, lineage, search attributes and memo, from the list reply alone, so moving the cursor costs no request. `gi` hides it.
+- **The keys to start from are easy to spot**: `?`, `Space` and `:` sit on the statusline as key caps in the accent colour, and the `gi` hints name their key the same way.

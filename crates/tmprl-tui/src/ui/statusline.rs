@@ -241,6 +241,23 @@ fn schedule_summary<'a>(app: &App, t: &Theme) -> Vec<Span<'a>> {
     spans
 }
 
+const KEY_HINTS: [(&str, &str); 3] = [("?", "help"), ("Space", "actions"), (":", "commands")];
+
+fn key_hints<'a>(t: &Theme, room: usize) -> Vec<Span<'a>> {
+    let mut spans = Vec::new();
+    let mut used = 0;
+    for (key, what) in KEY_HINTS {
+        let width = key.len() + what.len() + 5;
+        if used + width > room {
+            break;
+        }
+        used += width;
+        spans.push(Span::styled(format!(" {key} "), t.badge(t.accent)));
+        spans.push(Span::styled(format!(" {what}  "), t.fg));
+    }
+    spans
+}
+
 pub fn render_status(frame: &mut Frame, area: Rect, app: &App, t: &Theme) {
     if let Some(prompt) = &app.prompt {
         let sigil = prompt.sigil();
@@ -282,7 +299,7 @@ pub fn render_status(frame: &mut Frame, area: Rect, app: &App, t: &Theme) {
             } else if let Some(err) = app.view.namespaces.error() {
                 spans.push(Span::styled(err.to_string(), t.err));
             } else {
-                spans.push(Span::styled("? help   : commands".to_string(), t.faint));
+                spans.extend(key_hints(t, (area.width as usize).saturating_sub(12)));
             }
         }
     }

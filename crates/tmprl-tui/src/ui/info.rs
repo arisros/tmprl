@@ -269,7 +269,9 @@ fn bar_line<'a>(view: &View, t: &Theme, icons: bool, width: usize) -> Line<'a> {
     if with_hint {
         let used: usize = spans.iter().map(|s| s.content.chars().count()).sum();
         spans.push(Span::raw(" ".repeat(width - used - hint.len())));
-        spans.push(Span::styled(hint, t.faint));
+        let (key, what) = hint.split_at(2);
+        spans.push(Span::styled(key, t.accent.add_modifier(Modifier::BOLD)));
+        spans.push(Span::styled(what, t.dim));
     }
     Line::from(spans)
 }

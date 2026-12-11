@@ -139,6 +139,10 @@ screen. Inside tmux with `mouse on`, a drag reaches tmprl rather than tmux's cop
 
 Leader is `Space`. A which-key-style popup appears as soon as a prefix is incomplete.
 
+While the note line has nothing to say, the statusline shows `?`, `Space` and `:` as key caps
+in the `accent` colour, each with what it opens, dropping from the right on a narrow terminal.
+A first-time user finds the rest from those three.
+
 ### Navigation
 
 | Key | Action | |

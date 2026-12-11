@@ -252,7 +252,7 @@ flowchart LR
 |---|---|---|
 | `tmprl-client` | 98 | all network IO |
 | `tmprl-core` | 527 | no terminal, no server |
-| `tmprl-tui` | 599 | ratatui |
+| `tmprl-tui` | 601 | ratatui |
 | `tmprl-ui` | 47 | window tree |
 
 ```sh
