@@ -139,6 +139,10 @@ screen. Inside tmux with `mouse on`, a drag reaches tmprl rather than tmux's cop
 
 Leader is `Space`. A which-key-style popup appears as soon as a prefix is incomplete.
 
+While the note line has nothing to say, the statusline shows `?`, `Space` and `:` as key caps
+in the `accent` colour, each with what it opens, dropping from the right on a narrow terminal.
+A first-time user finds the rest from those three.
+
 ### Navigation
 
 | Key | Action | |
@@ -156,6 +160,14 @@ Leader is `Space`. A which-key-style popup appears as soon as a prefix is incomp
 | `gd` | the dashboard, over this pane's namespaces | **live** |
 | `]p` / `[p` | next / previous dashboard panel | **live** |
 | `<leader>P` | switch connection profile | **live** |
+
+From 110 columns the workflow list carries a preview of the row under the cursor on its right,
+at 40% of the width: status and how long it ran, the workflow id, then type,
+task queue, start, close, history length and size, parent, root, run, search attributes and
+memo. All of it is in the list reply already, so moving the cursor sends nothing to the
+server, and a memo the codec would decode is shown as the encoded summary until the history is
+opened. What is pending is not in that reply and is left to the history's info card. `gi`
+hides the preview and the card together.
 
 A profile is the level above the namespaces. `-` on the namespace list shows every profile in
 `temporal.toml`, with its address and namespace, and `<CR>` connects to the one under the
@@ -435,8 +447,12 @@ The fold bindings are vim's `z` family deliberately, so the which-key popup on `
 way vim's does. `zp` is not a vim binding, but it sits in the same namespace as the folds it
 resembles. `]f` / `[f` follow vim-unimpaired's bracket-motion convention.
 
+A history opens as a timeline, with the info card under the workflow bar and the payload pane
+beside it, since those are what a first look at a workflow asks for. Each of `<leader>G`, `gi`
+and `K` turns its part off, and what is turned off stays off for the next history in the pane.
+
 `<leader>G` draws the same history as a timeline, modelled on the one in Temporal's web UI
-so the two read alike. Each group is its events as dots on one shared axis, joined by a line
+so the two read alike, and back as the outline. Each group is its events as dots on one shared axis, joined by a line
 coloured by how the group ended, in the web UI's own colours: green completed, red failed or
 terminated, orange timed out, amber canceled, blue for the running workflow. An activity's
 queued stretch, scheduled to started, is the faded first part of its line; a retried activity
@@ -504,7 +520,7 @@ type, the SDK's language as its glyph where icons are on, workflow id, task queu
 in flight and the event count, dropping from the right on a narrow pane while the status, the
 id and the failures stay. Until the describe answers it shows the list row it was opened from.
 
-`gi` opens the info card under the bar, and `gi` again closes it. It is about the workflow
+The info card is open under the bar from the start, `gi` closes it and `gi` again opens it. It is about the workflow
 rather than the row, so it stays while the cursor moves, stays open from one history to the
 next, and under `F` refreshes with the pending activities. It never touches the payload pane,
 and it does not repeat the bar: the workflow id, type, queue and status are up there.
@@ -560,7 +576,7 @@ closed is refused with a message instead of polling for events that can never ar
 | `<leader>e` | open the payloads in `$EDITOR`, read-only | **live** |
 | `gf` | go to the source of the focused event, through the resolver `[source] command` names, or with none the failure's stack trace, then the registered name | **live** |
 | `gc` / `gp` | open the child workflow under the cursor / the parent of this one; `<C-o>` comes back | **live** |
-| `gi` | show or hide the workflow info card under the workflow bar: identity, timing, limits, what it is waiting on, lineage, memo, search attributes. The payload pane is left as it is | **live** |
+| `gi` | show or hide workflow info: on a history the card under the workflow bar (identity, timing, limits, what it is waiting on, lineage, memo, search attributes), on the workflow list the preview beside it. The payload pane is left as it is | **live** |
 
 ### Acting
 
@@ -968,7 +984,7 @@ api_key_cmd = "pass show temporal/prod"   # a failure names the program, never i
 env         = false                       # default true, as in the temporal CLI
 ```
 
-`K` opens the payload pane beside the list, at half its width. To have it under the list,
+The payload pane is open beside the list from the start, at half its width, and `K` closes it. To have it under the list,
 or at another size:
 
 ```toml

@@ -100,14 +100,14 @@ fn described_from(resp: DescribeWorkflowExecutionResponse) -> Described {
     Described { info, pending }
 }
 
-fn sorted(fields: HashMap<String, ProtoPayload>) -> Vec<(String, Payload)> {
+pub(super) fn sorted(fields: HashMap<String, ProtoPayload>) -> Vec<(String, Payload)> {
     let mut out: Vec<(String, Payload)> =
         fields.into_iter().map(|(k, p)| (k, convert(p))).collect();
     out.sort_by(|a, b| a.0.cmp(&b.0));
     out
 }
 
-fn execution_from(e: WorkflowExecution) -> Execution {
+pub(super) fn execution_from(e: WorkflowExecution) -> Execution {
     Execution {
         workflow_id: e.workflow_id,
         run_id: e.run_id,

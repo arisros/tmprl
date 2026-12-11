@@ -65,6 +65,99 @@ pub fn render(frame: &mut Frame, area: Rect, view: &View, app: &App, t: &Theme) 
     );
 }
 
+pub fn render_preview(frame: &mut Frame, area: Rect, view: &View, app: &App, t: &Theme) {
+    let rule = Block::default()
+        .borders(Borders::LEFT)
+        .border_style(t.faint);
+    let inner = rule.inner(area);
+    frame.render_widget(rule, area);
+    let Some(row) = view.workflow_rows().get(view.cursor) else {
+        return;
+    };
+    let width = inner.width as usize;
+    let room = width.saturating_sub(INDENT);
+    let indent = || Span::raw(" ".repeat(INDENT));
+    let now = now_ms();
+
+    let mut lines = vec![
+        Line::from(vec![
+            indent(),
+            Span::styled(
+                format!("{} {}", row.status.glyph(), row.status.query_name()),
+                status_style(row.status, t).add_modifier(Modifier::BOLD),
+            ),
+            Span::styled(
+                info::elapsed(row.start_time, row.close_time, now)
+                    .map(|e| format!("  {e}"))
+                    .unwrap_or_default(),
+                t.dim,
+            ),
+        ]),
+        Line::from(vec![
+            indent(),
+            Span::styled(
+                truncate(&row.workflow_id, room),
+                t.fg.add_modifier(Modifier::BOLD),
+            ),
+        ]),
+        Line::default(),
+    ];
+
+    let mut card = info::preview(row, |ms| app.clock.moment(ms));
+    if view.is_fanned_out() {
+        card.facts.insert(0, ("namespace", row.namespace.clone()));
+    }
+    let left = label_width(card.facts.iter().chain(card.wide.iter()).map(|(l, _)| *l));
+    for (label, value) in &card.facts {
+        let mut spans = vec![indent()];
+        spans.extend(cell(
+            label,
+            left,
+            value,
+            room,
+            t.dim,
+            fact_style(label, value, t),
+        ));
+        lines.push(Line::from(spans));
+    }
+    for (label, value) in &card.wide {
+        let style = if value.starts_with('+') {
+            t.faint
+        } else {
+            t.fg
+        };
+        let mut spans = vec![indent()];
+        spans.extend(cell(label, left, value, room, t.dim, style));
+        lines.push(Line::from(spans));
+    }
+    if !card.empty.is_empty() {
+        lines.push(Line::from(vec![
+            indent(),
+            Span::styled(truncate(&card.empty.join(" · "), room), t.faint),
+        ]));
+    }
+    let footer = inner.height as usize > lines.len() + 1;
+    frame.render_widget(Paragraph::new(lines), inner);
+    if footer {
+        let key = t.accent.add_modifier(Modifier::BOLD);
+        let last = Rect {
+            y: inner.y + inner.height - 1,
+            height: 1,
+            ..inner
+        };
+        frame.render_widget(
+            Paragraph::new(Line::from(vec![
+                indent(),
+                Span::styled("Enter", key),
+                Span::styled(" open  ", t.dim),
+                Span::styled("gi", key),
+                Span::styled(" hide", t.dim),
+            ])),
+            last,
+        );
+    }
+}
+
 fn bar_line<'a>(view: &View, t: &Theme, icons: bool, width: usize) -> Line<'a> {
     let Some(row) = &view.viewing else {
         return Line::default();
@@ -176,7 +269,9 @@ fn bar_line<'a>(view: &View, t: &Theme, icons: bool, width: usize) -> Line<'a> {
     if with_hint {
         let used: usize = spans.iter().map(|s| s.content.chars().count()).sum();
         spans.push(Span::raw(" ".repeat(width - used - hint.len())));
-        spans.push(Span::styled(hint, t.faint));
+        let (key, what) = hint.split_at(2);
+        spans.push(Span::styled(key, t.accent.add_modifier(Modifier::BOLD)));
+        spans.push(Span::styled(what, t.dim));
     }
     Line::from(spans)
 }

@@ -22,6 +22,7 @@ pub fn wf(run: &str, kind: &str, queue: &str, start: i64) -> WorkflowRow {
         start_time: Some(start),
         close_time: None,
         history_length: 0,
+        ..Default::default()
     }
 }
 

@@ -6,9 +6,9 @@ use super::*;
 
 impl App {
     pub(super) fn toggle_info(&mut self) {
-        if self.view.screen != Screen::History {
+        if !matches!(self.view.screen, Screen::History | Screen::Workflows) {
             self.note = Some((
-                "workflow info is shown on a history, open one first".into(),
+                "workflow info is shown on the workflow list and a history".into(),
                 Note::Warn,
             ));
             return;

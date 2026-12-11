@@ -32,7 +32,9 @@ mod yank;
 
 fn app() -> App {
     let (tx, _rx) = unbounded_channel();
-    App::detached("prod", "default", tx)
+    let mut app = App::detached("prod", "default", tx);
+    app.view.bare();
+    app
 }
 
 fn wf(ns: &str, run: &str, start: i64) -> WorkflowRow {
@@ -46,6 +48,7 @@ fn wf(ns: &str, run: &str, start: i64) -> WorkflowRow {
         start_time: Some(start),
         close_time: None,
         history_length: 4,
+        ..Default::default()
     }
 }
 

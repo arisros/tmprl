@@ -217,7 +217,7 @@ impl App {
         };
         self.view.stop_dashboard();
         match drill {
-            Drill::Workflow(row) => self.open_row(row),
+            Drill::Workflow(row) => self.open_row(*row),
             Drill::Query { namespaces, query } => {
                 self.mark_jump();
                 self.view.scope = namespaces;

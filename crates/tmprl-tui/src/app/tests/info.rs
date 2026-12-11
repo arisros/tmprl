@@ -33,6 +33,35 @@ fn reply(app: &mut App, info: WorkflowInfo) {
 }
 
 #[test]
+fn a_session_opens_histories_on_the_timeline_with_the_card_and_the_payload_pane() {
+    let (tx, _rx) = unbounded_channel();
+    let app = App::detached("prod", "default", tx);
+    assert!(app.view.timeline);
+    assert!(app.view.show_info);
+    assert!(app.view.show_detail);
+}
+
+#[test]
+fn closing_them_holds_for_the_next_history() {
+    let (tx, _rx) = unbounded_channel();
+    let mut app = App::detached("prod", "default", tx);
+    loaded(
+        &mut app,
+        vec![wf("default", "r1", 200), wf("default", "r2", 100)],
+        vec![],
+    );
+    app.run("nav.open", None);
+    app.run("history.timeline", None);
+    app.run("history.info", None);
+    app.run("history.detail", None);
+    app.run("nav.up", None);
+    app.run("motion.down", None);
+    app.run("nav.open", None);
+    assert_eq!(app.view.screen, Screen::History);
+    assert!(!app.view.timeline && !app.view.show_info && !app.view.show_detail);
+}
+
+#[test]
 fn gi_off_a_history_says_where_it_works() {
     let mut app = app();
     app.run("history.info", None);

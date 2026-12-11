@@ -370,3 +370,33 @@ fn a_line_longer_than_the_screen_keeps_its_cursor_in_view() {
     let last = out.lines().last().unwrap();
     assert!(last.contains("END█"), "{last}");
 }
+
+#[test]
+fn the_statusline_shows_help_and_leader_as_keys_in_the_accent() {
+    let mut app = app_with_rows();
+    let mut term = Terminal::new(TestBackend::new(100, 10)).unwrap();
+    term.draw(|f| crate::ui::render(f, &mut app)).unwrap();
+    let buf = term.backend().buffer().clone();
+    let y = buf.area.height - 1;
+    let line: String = (0..100u16).map(|x| buf[(x, y)].symbol()).collect();
+    assert!(line.contains(" ? "), "{line}");
+    assert!(line.contains(" Space  actions"), "{line}");
+    assert!(line.contains(" :  commands"), "{line}");
+    for key in ["?", "Space"] {
+        let x = line.find(key).unwrap() as u16;
+        assert_eq!(
+            buf[(x, y)].bg,
+            app.theme.accent.fg.unwrap(),
+            "{key} is a key cap"
+        );
+    }
+}
+
+#[test]
+fn the_key_hints_drop_from_the_right_rather_than_cut_a_word() {
+    let mut app = app_with_rows();
+    let out = draw(&mut app, 40, 6);
+    let last = out.lines().last().unwrap();
+    assert!(last.contains("help"), "{last}");
+    assert!(!last.contains("command"), "{last}");
+}

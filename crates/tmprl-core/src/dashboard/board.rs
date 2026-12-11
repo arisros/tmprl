@@ -17,7 +17,7 @@ pub enum Drill {
         namespaces: Vec<String>,
         query: String,
     },
-    Workflow(WorkflowRow),
+    Workflow(Box<WorkflowRow>),
     Schedule {
         namespace: String,
         schedule_id: String,
@@ -823,7 +823,9 @@ impl Board {
         let namespaces = source.namespaces().to_vec();
 
         Some(match (&panel.items[index], &panel.spec.kind) {
-            (Item::Workflow(row), _) | (Item::Retry { row, .. }, _) => Drill::Workflow(row.clone()),
+            (Item::Workflow(row), _) | (Item::Retry { row, .. }, _) => {
+                Drill::Workflow(Box::new(row.clone()))
+            }
             (Item::Schedule(row), _) => Drill::Schedule {
                 namespace: row.namespace.clone(),
                 schedule_id: row.schedule_id.clone(),

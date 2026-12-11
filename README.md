@@ -78,7 +78,7 @@ tmprl --config-path                         # every file tmprl reads, and whethe
 | `<Space>m…` | cancel, terminate, signal, delete, reset, update | `gs` `gw` `gd` | schedules / workflows / dashboard |
 | `<Space>cq` | query the workflow, from the handlers it lists | `<Space>cs` | its stack trace |
 | `gc` | open the child under the cursor | `gp` | open the parent |
-| `gi` | the workflow's info card: what it waits on, timeouts, the SDK and the worker, pollers, lineage, memo, search attributes | `gf` | go to the code behind the event, through your resolver |
+| `gi` | hide or show the workflow's info: the preview beside the list, the card on a history (what it waits on, timeouts, the SDK and the worker, pollers, lineage, memo, search attributes) | `gf` | go to the code behind the event, through your resolver |
 | `<Space>s…` `<C-w>hjkl` | splits | `<Space>t…` | tabs |
 | `<Space>N` | switch namespace | `<Space>P` | switch profile, or `-` from the namespaces |
 | `<Space>T` | times as a clock or an age | `R` | reload from the server |
@@ -110,7 +110,7 @@ Any encoding tmprl cannot read itself is offered to the codec, not only Temporal
 
 ## What a workflow waits on
 
-`gi` opens a card under the workflow bar: each pending activity with its state (`●` running,
+A history opens with a card under the workflow bar (`gi` hides it): each pending activity with its state (`●` running,
 `○` not picked up, `↻` retrying), the SDK and its language, the last worker and its build,
 who polls the task queue or that nobody does, then timing, lineage, memo and search
 attributes.
@@ -250,9 +250,9 @@ flowchart LR
 
 | Crate | Tests | |
 |---|---|---|
-| `tmprl-client` | 97 | all network IO |
-| `tmprl-core` | 525 | no terminal, no server |
-| `tmprl-tui` | 594 | ratatui |
+| `tmprl-client` | 98 | all network IO |
+| `tmprl-core` | 527 | no terminal, no server |
+| `tmprl-tui` | 601 | ratatui |
 | `tmprl-ui` | 47 | window tree |
 
 ```sh

@@ -10,6 +10,7 @@ use tmprl_core::query::count_query;
 use tmprl_core::workflow::{StatusCounts, WorkflowRow, WorkflowStatus, merge_by_start_time};
 
 use super::OpError;
+use super::describe::{execution_from, sorted};
 use crate::Conn;
 
 pub type Continuation = Vec<(String, Vec<u8>)>;
@@ -174,6 +175,17 @@ fn row_from(namespace: &str, e: WorkflowExecutionInfo) -> WorkflowRow {
         start_time: e.start_time.map(epoch_millis),
         close_time: e.close_time.map(epoch_millis),
         history_length: e.history_length,
+        first_run_id: e.first_run_id,
+        execution_time: e.execution_time.map(epoch_millis),
+        history_size_bytes: e.history_size_bytes,
+        parent: e.parent_execution.map(execution_from),
+        root: e.root_execution.map(execution_from),
+        memo: sorted(e.memo.map(|m| m.fields).unwrap_or_default()),
+        search_attributes: sorted(
+            e.search_attributes
+                .map(|s| s.indexed_fields)
+                .unwrap_or_default(),
+        ),
     }
 }
 
@@ -299,6 +311,45 @@ mod tests {
         assert_eq!(row.status, WorkflowStatus::Completed);
         assert_eq!(row.start_time, Some(100_000));
         assert_eq!(row.history_length, 12);
+    }
+
+    #[test]
+    fn a_row_carries_what_the_preview_shows_without_another_request() {
+        use temporalio_common::protos::temporal::api::common::v1::{Memo, SearchAttributes};
+        let info = WorkflowExecutionInfo {
+            execution: Some(WorkflowExecution {
+                workflow_id: "child".into(),
+                run_id: "run-2".into(),
+            }),
+            first_run_id: "run-1".into(),
+            history_size_bytes: 4096,
+            parent_execution: Some(WorkflowExecution {
+                workflow_id: "order-7".into(),
+                run_id: "run-p".into(),
+            }),
+            memo: Some(Memo {
+                fields: [("note".to_string(), payload("\"vip\""))].into(),
+            }),
+            search_attributes: Some(SearchAttributes {
+                indexed_fields: [
+                    ("Tenant".to_string(), payload("\"acme\"")),
+                    ("CustomerId".to_string(), payload("\"c-1\"")),
+                ]
+                .into(),
+            }),
+            ..Default::default()
+        };
+        let row = row_from("default", info);
+        assert_eq!(row.first_run_id, "run-1");
+        assert_eq!(row.history_size_bytes, 4096);
+        assert_eq!(row.parent.as_ref().unwrap().workflow_id, "order-7");
+        assert_eq!(row.memo.len(), 1);
+        let keys: Vec<&str> = row
+            .search_attributes
+            .iter()
+            .map(|(k, _)| k.as_str())
+            .collect();
+        assert_eq!(keys, ["CustomerId", "Tenant"], "sorted by name");
     }
 
     #[test]

@@ -33,6 +33,7 @@ fn ns(name: &str, days: i64) -> NamespaceInfo {
 fn app_with_rows() -> App {
     let (tx, _rx) = unbounded_channel();
     let mut app = App::detached("prod", "default", tx);
+    app.view.bare();
     app.view.namespaces = Loadable::loaded(vec![
         ns("default", 24),
         ns("payments", 30),
@@ -66,6 +67,7 @@ fn wf(ns: &str, id: &str, status: WorkflowStatus, start: i64) -> WorkflowRow {
         start_time: Some(start),
         close_time: None,
         history_length: 7,
+        ..Default::default()
     }
 }
 

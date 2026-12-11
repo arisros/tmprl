@@ -174,6 +174,7 @@ mod tests {
             start_time: Some(1_000),
             close_time: None,
             history_length: 9,
+            ..Default::default()
         }
     }
 

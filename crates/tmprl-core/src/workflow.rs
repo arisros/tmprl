@@ -2,6 +2,9 @@
 
 use std::cmp::Ordering;
 
+use crate::info::Execution;
+use crate::payload::Payload;
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Default)]
 pub enum WorkflowStatus {
     #[default]
@@ -86,7 +89,7 @@ impl WorkflowStatus {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct WorkflowRow {
     pub namespace: String,
     pub workflow_id: String,
@@ -97,6 +100,13 @@ pub struct WorkflowRow {
     pub start_time: Option<i64>,
     pub close_time: Option<i64>,
     pub history_length: i64,
+    pub first_run_id: String,
+    pub execution_time: Option<i64>,
+    pub history_size_bytes: i64,
+    pub parent: Option<Execution>,
+    pub root: Option<Execution>,
+    pub memo: Vec<(String, Payload)>,
+    pub search_attributes: Vec<(String, Payload)>,
 }
 
 impl WorkflowRow {
@@ -244,6 +254,7 @@ mod tests {
             start_time: start,
             close_time: None,
             history_length: 3,
+            ..Default::default()
         }
     }
 
@@ -420,6 +431,7 @@ mod list_tests {
             start_time: Some(start),
             close_time: None,
             history_length: 1,
+            ..Default::default()
         }
     }
 
