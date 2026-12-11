@@ -1,12 +1,12 @@
 //! Mutations and schedules: targets, confirmations, the readonly guard.
 
 use super::*;
+use tmprl_core::mutation::Focus;
 
 #[test]
 fn a_mutation_key_only_opens_a_confirmation() {
     let mut app = on_a_workflow();
     app.run("workflow.terminate", None);
-    give_reason(&mut app);
 
     let c = app.confirm.clone().expect("a confirmation should open");
     assert_eq!(c.first().verb(), "Terminate");
@@ -56,7 +56,6 @@ fn a_readonly_profile_refuses_before_a_confirmation_opens() {
 
     app.run("workflow.terminate", None);
 
-    give_reason(&mut app);
     assert!(app.confirm.is_none(), "no confirmation may open");
     let (text, level) = app.note.clone().expect("a refusal should be reported");
     assert!(
@@ -93,7 +92,6 @@ fn a_profile_without_a_readonly_flag_still_mutates() {
 
     app.run("workflow.terminate", None);
 
-    give_reason(&mut app);
     assert!(app.confirm.is_some(), "a confirmation should still open");
 }
 
@@ -102,7 +100,6 @@ fn a_confirmation_owns_every_key_while_it_is_up() {
     let mut app = on_a_workflow();
     let before = app.view.cursor;
     app.run("workflow.terminate", None);
-    give_reason(&mut app);
 
     app.handle(Msg::Key(Chord::ch('j')));
     assert_eq!(app.view.cursor, before, "j must not move the cursor");
@@ -122,7 +119,6 @@ fn a_confirmation_owns_every_key_while_it_is_up() {
 fn escape_always_backs_out() {
     let mut app = on_a_workflow();
     app.run("workflow.terminate", None);
-    give_reason(&mut app);
     app.handle(Msg::Key(Chord::plain(tmprl_core::Key::Esc)));
 
     assert!(app.confirm.is_none());
@@ -151,7 +147,6 @@ fn deleting_costs_a_word_and_nearly_is_not_enough() {
 fn a_mutation_needs_something_under_the_cursor() {
     let mut app = app();
     app.run("workflow.terminate", None);
-    give_reason(&mut app);
     assert!(app.confirm.is_none());
     assert!(matches!(app.note, Some((_, Note::Warn))));
 }
@@ -213,15 +208,15 @@ fn a_destructive_batch_costs_the_count_rather_than_a_keypress() {
     let mut app = on_four_workflows();
     select(&mut app, 3);
     app.run("workflow.terminate", None);
-    give_reason(&mut app);
 
     let c = app.confirm.clone().unwrap();
     assert_eq!(c.typed_word.as_deref(), Some("3"));
     assert!(!c.is_satisfied(), "Enter alone does not go ahead");
 
-    for ch in "3".chars() {
-        app.handle(Msg::Key(Chord::ch(ch)));
-    }
+    app.handle(Msg::Key(Chord::plain(tmprl_core::Key::Enter)));
+    let c = app.confirm.clone().expect("still open");
+    assert_eq!(c.focus, Focus::Word, "Enter goes to the count it is owed");
+    app.handle(Msg::Key(Chord::ch('3')));
     assert!(app.confirm.clone().unwrap().is_satisfied());
 }
 
@@ -266,9 +261,8 @@ fn a_signal_over_a_selection_sends_the_same_name_to_each() {
     for ch in "retry".chars() {
         app.handle(Msg::Key(Chord::ch(ch)));
     }
-    app.handle(Msg::Key(Chord::plain(tmprl_core::Key::Enter)));
 
-    let c = app.confirm.clone().expect("confirmed");
+    let c = app.confirm.clone().expect("the dialog");
     assert_eq!(c.len(), 2);
     assert!(c.mutations.iter().all(|m| m.cli().contains("--name retry")));
     assert_eq!(c.typed_word, None, "a signal is not a loss");
@@ -292,18 +286,17 @@ fn a_batch_reports_progress_rather_than_each_row_in_turn() {
 }
 
 #[test]
-fn a_signal_asks_for_its_name_before_confirming() {
+fn a_signal_asks_for_its_name_in_the_dialog() {
     let mut app = on_a_workflow();
     app.run("workflow.signal", None);
-    assert!(app.confirm.is_none(), "a signal needs a name first");
-    assert_eq!(app.prompt.clone().unwrap().kind, PromptKind::Signal);
+    assert!(app.prompt.is_none(), "the name is a field of the dialog");
+    assert_eq!(app.confirm.clone().unwrap().focus, Focus::Name);
 
     for ch in "retry".chars() {
         app.handle(Msg::Key(Chord::ch(ch)));
     }
-    app.handle(Msg::Key(Chord::plain(tmprl_core::Key::Enter)));
 
-    let c = app.confirm.clone().expect("now it can be confirmed");
+    let c = app.confirm.clone().expect("still open until Enter");
     assert!(
         c.first().cli().contains("--name retry"),
         "{}",
@@ -336,7 +329,8 @@ fn a_reset_resolves_to_a_workflow_task_the_cursor_is_not_on() {
 
     assert!(app.prompt.is_none(), "the reason is a field of the dialog");
     let c = app.confirm.clone().expect("a confirmation");
-    assert!(c.reset.is_some());
+    assert!(c.is_reset());
+    assert_eq!(c.focus, Focus::Reason);
     assert!(
         c.first().cli().contains("--event-id 3"),
         "should resolve back to the completed workflow task: {}",
@@ -393,7 +387,7 @@ fn a_reset_without_a_reason_stays_open_and_says_what_is_missing() {
     let mut app = resetting();
     app.handle(Msg::Key(Chord::plain(tmprl_core::Key::Enter)));
     let c = app.confirm.clone().expect("still open");
-    assert!(c.reset.unwrap().reason_missing);
+    assert_eq!(c.missing, Some(Focus::Reason));
 
     app.handle(Msg::Key(Chord::plain(tmprl_core::Key::Esc)));
     assert!(app.confirm.is_none());
@@ -468,13 +462,12 @@ fn a_history_with_no_completed_task_cannot_be_reset() {
 fn an_update_asks_for_its_name_and_is_not_destructive() {
     let mut app = on_a_workflow();
     app.run("workflow.update", None);
-    assert_eq!(app.prompt.clone().unwrap().kind, PromptKind::Update);
-    assert_eq!(app.prompt.clone().unwrap().sigil(), "update:");
+    assert!(app.prompt.is_none());
+    assert_eq!(app.confirm.clone().unwrap().focus, Focus::Name);
 
     for ch in "setLimit".chars() {
         app.handle(Msg::Key(Chord::ch(ch)));
     }
-    app.handle(Msg::Key(Chord::plain(tmprl_core::Key::Enter)));
 
     let c = app.confirm.clone().expect("a confirmation");
     assert!(
@@ -496,7 +489,6 @@ fn a_signal_and_an_update_do_not_get_confused() {
     for ch in "ping".chars() {
         app.handle(Msg::Key(Chord::ch(ch)));
     }
-    app.handle(Msg::Key(Chord::plain(tmprl_core::Key::Enter)));
     let cli = app.confirm.clone().unwrap().first().cli();
     assert!(cli.contains("workflow signal"), "{cli}");
     assert!(!cli.contains("update"), "{cli}");
@@ -625,16 +617,15 @@ fn a_schedule_form_takes_literal_keys_rather_than_running_commands() {
 }
 
 #[test]
-fn a_backfill_asks_for_its_window_before_confirming() {
+fn a_backfill_asks_for_its_window_in_the_dialog() {
     let mut app = on_schedules();
     app.run("schedule.backfill", None);
-    assert!(app.confirm.is_none(), "a backfill needs a window first");
-    assert_eq!(app.prompt.clone().unwrap().kind, PromptKind::Backfill);
+    assert!(app.prompt.is_none());
+    assert_eq!(app.confirm.clone().unwrap().focus, Focus::Range);
 
     for ch in "-1d..now".chars() {
         app.handle(Msg::Key(Chord::ch(ch)));
     }
-    app.handle(Msg::Key(Chord::plain(tmprl_core::Key::Enter)));
 
     let m = app
         .confirm
@@ -650,7 +641,7 @@ fn a_backfill_asks_for_its_window_before_confirming() {
 }
 
 #[test]
-fn an_unreadable_backfill_window_stops_at_the_prompt() {
+fn an_unreadable_backfill_window_keeps_the_dialog_open_and_says_why() {
     let mut app = on_schedules();
     app.run("schedule.backfill", None);
     for ch in "yesterday".chars() {
@@ -658,10 +649,10 @@ fn an_unreadable_backfill_window_stops_at_the_prompt() {
     }
     app.handle(Msg::Key(Chord::plain(tmprl_core::Key::Enter)));
 
-    assert!(app.confirm.is_none(), "nothing to confirm");
-    let (msg, kind) = app.note.clone().unwrap();
-    assert_eq!(kind, Note::Warn);
-    assert!(msg.contains("START..END"), "got {msg}");
+    let c = app.confirm.clone().expect("still open");
+    assert_eq!(c.missing, Some(Focus::Range));
+    let why = c.range.unwrap().error.unwrap();
+    assert!(why.contains("START..END"), "got {why}");
 }
 
 #[test]
@@ -751,20 +742,17 @@ fn a_terminate_asks_why_and_records_it_on_every_row() {
     app.run("motion.down", None);
     app.run("workflow.terminate", None);
 
-    let prompt = app.prompt.clone().expect("the reason prompt");
-    assert_eq!(prompt.kind, PromptKind::Reason);
+    assert!(app.prompt.is_none(), "the reason is a field of the dialog");
+    let c = app.confirm.clone().expect("the dialog");
+    assert_eq!(c.focus, Focus::Reason);
     assert_eq!(
-        prompt.buf, "terminated from tmprl",
-        "Enter keeps the old default"
-    );
-    assert!(
-        app.confirm.is_none(),
-        "the confirmation comes after the reason"
+        c.reason.as_ref().unwrap().as_str(),
+        "terminated from tmprl",
+        "the old default is still there"
     );
 
     app.handle(Msg::Key(Chord::ctrl('u')));
     type_chars(&mut app, "stuck after bad deploy");
-    app.handle(Msg::Key(Chord::plain(tmprl_core::Key::Enter)));
 
     let c = app.confirm.clone().expect("a confirmation");
     assert_eq!(c.mutations.len(), 2);
@@ -783,6 +771,7 @@ fn escape_at_the_reason_terminates_nothing() {
     app.handle(Msg::Key(Chord::plain(tmprl_core::Key::Esc)));
     assert!(app.confirm.is_none());
     assert!(app.prompt.is_none());
+    assert_eq!(app.note.clone().unwrap().0, "cancelled");
 
     app.run("search.open", None);
     type_chars(&mut app, "x");

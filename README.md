@@ -252,8 +252,8 @@ flowchart LR
 | Crate | Tests | |
 |---|---|---|
 | `tmprl-client` | 100 | all network IO |
-| `tmprl-core` | 540 | no terminal, no server |
-| `tmprl-tui` | 612 | ratatui |
+| `tmprl-core` | 544 | no terminal, no server |
+| `tmprl-tui` | 614 | ratatui |
 | `tmprl-ui` | 47 | window tree |
 
 ```sh

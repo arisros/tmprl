@@ -203,6 +203,54 @@ fn resetting() -> App {
 }
 
 #[test]
+fn every_mutation_dialog_looks_like_the_reset_one() {
+    for (command, badge, field, button) in [
+        (
+            "workflow.terminate",
+            "✕ TERMINATE",
+            "▶ reason",
+            "[ Terminate ]",
+        ),
+        ("workflow.cancel", "⊘ CANCEL", "", " Cancel "),
+        ("workflow.signal", "↯ SIGNAL", "▶ signal name", "[ Signal ]"),
+        ("workflow.update", "⇄ UPDATE", "▶ update name", "[ Update ]"),
+        (
+            "workflow.delete",
+            "✕ DELETE",
+            "▶ type `delete`",
+            "[ Delete ]",
+        ),
+    ] {
+        let mut app = app_with_history();
+        app.run(command, None);
+        let out = draw(&mut app, 120, 40);
+        for want in [
+            badge,
+            field,
+            button,
+            "the equivalent command:",
+            "Tab next",
+            "Esc cancel",
+        ] {
+            assert!(out.contains(want), "{command}: {want} missing:\n{out}");
+        }
+        assert!(
+            !out.contains("Space tick"),
+            "{command}: only reset has boxes"
+        );
+    }
+}
+
+#[test]
+fn a_missing_field_turns_red_and_says_what_it_needs() {
+    let mut app = app_with_history();
+    app.run("workflow.signal", None);
+    app.handle(crate::app::Msg::Key(Chord::plain(tmprl_core::Key::Enter)));
+    let out = draw(&mut app, 120, 40);
+    assert!(out.contains("the signal needs a name"), "{out}");
+}
+
+#[test]
 fn the_reset_dialog_holds_the_point_the_reason_the_boxes_the_command_and_the_buttons() {
     let mut app = resetting();
     let out = draw(&mut app, 120, 40);

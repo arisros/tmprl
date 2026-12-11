@@ -55,11 +55,21 @@ impl App {
                 return;
             }
             if matches!(kind, MutationKind::BackfillSchedule) {
-                self.prompt = Some(Prompt {
-                    kind: PromptKind::Backfill,
-                    buf: LineEdit::default(),
-                });
-                self.mode = Mode::Command;
+                let row = rows.into_iter().next().expect("checked above");
+                let range = tmprl_core::timerange::TimeRange {
+                    start_ms: 0,
+                    end_ms: 0,
+                };
+                self.confirm = Some(Confirm::backfill(
+                    Mutation::BackfillSchedule {
+                        namespace: row.namespace,
+                        schedule_id: row.schedule_id,
+                        range,
+                        overlap: Default::default(),
+                    },
+                    "",
+                    now_ms(),
+                ));
                 return;
             }
             let target_paused = !rows[0].paused;
@@ -85,23 +95,6 @@ impl App {
                 })
                 .collect();
             self.confirm = Some(Confirm::batch(mutations));
-            return;
-        }
-
-        if matches!(kind, MutationKind::Signal | MutationKind::Update) {
-            if self.target_workflows().is_empty() {
-                self.note = Some(("no workflow under the cursor".into(), Note::Warn));
-                return;
-            }
-            self.prompt = Some(Prompt {
-                kind: if matches!(kind, MutationKind::Signal) {
-                    PromptKind::Signal
-                } else {
-                    PromptKind::Update
-                },
-                buf: LineEdit::default(),
-            });
-            self.mode = Mode::Command;
             return;
         }
 
@@ -145,7 +138,21 @@ impl App {
                         namespace,
                         workflow_id,
                         run_id,
-                        reason: String::new(),
+                        reason: "terminated from tmprl".into(),
+                    },
+                    MutationKind::Signal => Mutation::Signal {
+                        namespace,
+                        workflow_id,
+                        run_id,
+                        name: String::new(),
+                        input: None,
+                    },
+                    MutationKind::Update => Mutation::Update {
+                        namespace,
+                        workflow_id,
+                        run_id,
+                        name: String::new(),
+                        input: None,
                     },
                     MutationKind::Delete => Mutation::Delete {
                         namespace,
@@ -160,80 +167,7 @@ impl App {
                 }
             })
             .collect::<Vec<_>>();
-        if matches!(kind, MutationKind::Terminate) {
-            self.ask_reason(mutations, "terminated from tmprl");
-            return;
-        }
         self.confirm = Some(Confirm::batch(mutations));
-    }
-
-    fn ask_reason(&mut self, mutations: Vec<Mutation>, default: &str) {
-        self.awaiting_reason = mutations;
-        self.prompt = Some(Prompt {
-            kind: PromptKind::Reason,
-            buf: LineEdit::from(default),
-        });
-        self.mode = Mode::Command;
-    }
-
-    pub(super) fn confirm_with_reason(&mut self, reason: String) {
-        let mut mutations = std::mem::take(&mut self.awaiting_reason);
-        for m in &mut mutations {
-            if let Some(r) = m.reason_mut() {
-                *r = reason.clone();
-            }
-        }
-        if !mutations.is_empty() {
-            self.confirm = Some(Confirm::batch(mutations));
-        }
-    }
-
-    pub(super) fn confirm_named(&mut self, kind: PromptKind, name: String) {
-        let rows = self.target_workflows();
-        if rows.is_empty() {
-            return;
-        }
-        let mutations = rows
-            .into_iter()
-            .map(|row| {
-                let (namespace, workflow_id, run_id) = (row.namespace, row.workflow_id, row.run_id);
-                let name = name.clone();
-                match kind {
-                    PromptKind::Update => Mutation::Update {
-                        namespace,
-                        workflow_id,
-                        run_id,
-                        name,
-                        input: None,
-                    },
-                    _ => Mutation::Signal {
-                        namespace,
-                        workflow_id,
-                        run_id,
-                        name,
-                        input: None,
-                    },
-                }
-            })
-            .collect();
-        self.confirm = Some(Confirm::batch(mutations));
-    }
-
-    pub(super) fn confirm_backfill(&mut self, entered: String) {
-        let Some(row) = self.target_schedule() else {
-            return;
-        };
-        match parse_backfill(&entered, now_ms()) {
-            Ok((range, overlap)) => {
-                self.confirm = Some(Confirm::new(Mutation::BackfillSchedule {
-                    namespace: row.namespace,
-                    schedule_id: row.schedule_id,
-                    range,
-                    overlap,
-                }));
-            }
-            Err(e) => self.note = Some((e, Note::Warn)),
-        }
     }
 
     pub(super) fn open_new_schedule_form(&mut self) {
@@ -306,29 +240,11 @@ impl App {
     }
 
     pub(super) fn confirm_key(&mut self, chord: Chord) {
-        use tmprl_core::Key;
         use tmprl_core::mutation::Answer;
         let Some(confirm) = self.confirm.as_mut() else {
             return;
         };
-        let answer = if confirm.reset.is_some() {
-            confirm.reset_key(chord)
-        } else {
-            match chord.key {
-                Key::Esc => Answer::Cancelled,
-                Key::Enter if confirm.is_satisfied() => Answer::Confirmed,
-                Key::Backspace => {
-                    confirm.entered.pop();
-                    Answer::Pending
-                }
-                Key::Char(c) if chord.mods.is_none() => {
-                    confirm.entered.push(c);
-                    Answer::Pending
-                }
-                _ => Answer::Pending,
-            }
-        };
-        match answer {
+        match confirm.key(chord) {
             Answer::Pending => {}
             Answer::Cancelled => {
                 self.confirm = None;

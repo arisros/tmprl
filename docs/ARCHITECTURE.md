@@ -64,8 +64,8 @@ project testable:
 | Crate | Status | How it is tested | Tests |
 |---|---|---|---|
 | `tmprl-client` | built | Integration tests against `temporal server start-dev`, and the codec client against a real socket | 100 |
-| `tmprl-core` | built | Plain unit tests. No server, no terminal, no async runtime. | 540 |
-| `tmprl-tui` | built | Rendered into ratatui's `TestBackend` and asserted on | 612 |
+| `tmprl-core` | built | Plain unit tests. No server, no terminal, no async runtime. | 544 |
+| `tmprl-tui` | built | Rendered into ratatui's `TestBackend` and asserted on | 614 |
 | `tmprl-ui` | built | Plain unit tests over the layout tree | 47 |
 
 That `tmprl-core` carries the most tests while needing the least to run them is the
@@ -261,7 +261,7 @@ Command {
 
 `App::run(id, count)` is the one place an `Action` is carried out, an exhaustive `match`. A
 command takes a count and nothing else: there are no arguments yet, so anything a command
-needs beyond the cursor it asks for in a prompt or a form.
+needs beyond the cursor it asks for in a prompt, a form, or the fields of its confirmation.
 
 Four features resolve through that one table today:
 

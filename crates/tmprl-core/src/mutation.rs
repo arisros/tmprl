@@ -126,6 +126,13 @@ impl Mutation {
         }
     }
 
+    pub fn name_mut(&mut self) -> Option<&mut String> {
+        match self {
+            Mutation::Signal { name, .. } | Mutation::Update { name, .. } => Some(name),
+            _ => None,
+        }
+    }
+
     pub fn verb(&self) -> &'static str {
         match self {
             Mutation::Cancel { .. } => "Cancel",
@@ -394,45 +401,36 @@ pub struct Target<'a> {
     pub address: &'a str,
 }
 
+/// The one confirmation every mutation goes through, and where what it still needs is filled in.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Confirm {
     pub mutations: Vec<Mutation>,
     pub typed_word: Option<String>,
-    pub entered: String,
-    pub reset: Option<ResetForm>,
+    pub entered: LineEdit,
+    pub reason: Option<LineEdit>,
+    pub name: Option<LineEdit>,
+    pub range: Option<Backfill>,
+    pub focus: Focus,
+    pub missing: Option<Focus>,
 }
 
-/// The reset confirmation is also where its reason and reapply choices are filled in.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct ResetForm {
-    pub reason: LineEdit,
-    pub focus: ResetFocus,
-    pub reason_missing: bool,
+pub struct Backfill {
+    pub text: LineEdit,
+    pub now_ms: i64,
+    pub error: Option<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum ResetFocus {
+pub enum Focus {
     Reason,
+    Name,
+    Range,
+    Word,
     ExcludeSignals,
     ExcludeUpdates,
-    Reset,
+    Go,
     Cancel,
-}
-
-impl ResetFocus {
-    const ORDER: [ResetFocus; 5] = [
-        ResetFocus::Reason,
-        ResetFocus::ExcludeSignals,
-        ResetFocus::ExcludeUpdates,
-        ResetFocus::Reset,
-        ResetFocus::Cancel,
-    ];
-
-    fn step(self, by: isize) -> Self {
-        let at = Self::ORDER.iter().position(|f| *f == self).unwrap_or(0) as isize;
-        let n = Self::ORDER.len() as isize;
-        Self::ORDER[(at + by).rem_euclid(n) as usize]
-    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -448,19 +446,164 @@ impl Confirm {
     }
 
     pub fn reset(mutation: Mutation) -> Self {
-        let reason = match &mutation {
-            Mutation::Reset { reason, .. } => reason.as_str(),
-            _ => "",
-        };
-        let form = ResetForm {
-            reason: LineEdit::from(reason),
-            focus: ResetFocus::Reason,
-            reason_missing: false,
-        };
-        Self {
-            reset: Some(form),
-            ..Self::new(mutation)
+        Self::new(mutation)
+    }
+
+    pub fn backfill(mutation: Mutation, text: &str, now_ms: i64) -> Self {
+        let mut confirm = Self::new(mutation);
+        confirm.range = Some(Backfill {
+            text: LineEdit::from(text),
+            now_ms,
+            error: None,
+        });
+        confirm.focus = Focus::Range;
+        confirm.read_range();
+        confirm
+    }
+
+    pub fn is_reset(&self) -> bool {
+        matches!(self.mutations.first(), Some(Mutation::Reset { .. }))
+    }
+
+    pub fn order(&self) -> Vec<Focus> {
+        let mut order = Vec::new();
+        if self.reason.is_some() {
+            order.push(Focus::Reason);
         }
+        if self.name.is_some() {
+            order.push(Focus::Name);
+        }
+        if self.range.is_some() {
+            order.push(Focus::Range);
+        }
+        if self.typed_word.is_some() {
+            order.push(Focus::Word);
+        }
+        if self.is_reset() {
+            order.extend([Focus::ExcludeSignals, Focus::ExcludeUpdates]);
+        }
+        order.extend([Focus::Go, Focus::Cancel]);
+        order
+    }
+
+    fn step(&mut self, by: isize) {
+        let order = self.order();
+        let at = order.iter().position(|f| *f == self.focus).unwrap_or(0) as isize;
+        self.focus = order[(at + by).rem_euclid(order.len() as isize) as usize];
+    }
+
+    fn first_unmet(&self) -> Option<Focus> {
+        let blank = |e: &Option<LineEdit>| e.as_ref().is_some_and(|e| e.as_str().trim().is_empty());
+        if blank(&self.reason) {
+            Some(Focus::Reason)
+        } else if blank(&self.name) {
+            Some(Focus::Name)
+        } else if self
+            .range
+            .as_ref()
+            .is_some_and(|r| r.error.is_some() || r.text.as_str().trim().is_empty())
+        {
+            Some(Focus::Range)
+        } else if !self.is_satisfied() {
+            Some(Focus::Word)
+        } else {
+            None
+        }
+    }
+
+    fn read_range(&mut self) {
+        let Some(range) = self.range.as_mut() else {
+            return;
+        };
+        match crate::timerange::parse_backfill(range.text.as_str(), range.now_ms) {
+            Ok((r, o)) => {
+                range.error = None;
+                for m in &mut self.mutations {
+                    if let Mutation::BackfillSchedule { range, overlap, .. } = m {
+                        *range = r;
+                        *overlap = o;
+                    }
+                }
+            }
+            Err(e) => range.error = Some(e),
+        }
+    }
+
+    fn edit(&mut self, chord: Chord) {
+        match self.focus {
+            Focus::Reason => {
+                let Some(edit) = self.reason.as_mut() else {
+                    return;
+                };
+                edit.key(chord);
+                let text = edit.as_str().trim().to_string();
+                for m in &mut self.mutations {
+                    if let Some(r) = m.reason_mut() {
+                        *r = text.clone();
+                    }
+                }
+            }
+            Focus::Name => {
+                let Some(edit) = self.name.as_mut() else {
+                    return;
+                };
+                edit.key(chord);
+                let text = edit.as_str().trim().to_string();
+                for m in &mut self.mutations {
+                    if let Some(n) = m.name_mut() {
+                        *n = text.clone();
+                    }
+                }
+            }
+            Focus::Range => {
+                if let Some(range) = self.range.as_mut() {
+                    range.text.key(chord);
+                }
+                self.read_range();
+            }
+            Focus::Word => {
+                self.entered.key(chord);
+            }
+            Focus::ExcludeSignals | Focus::ExcludeUpdates | Focus::Go | Focus::Cancel => return,
+        }
+        self.missing = None;
+    }
+
+    pub fn key(&mut self, chord: Chord) -> Answer {
+        let plain = chord.mods.is_none();
+        match chord.key {
+            Key::Esc => return Answer::Cancelled,
+            Key::Tab | Key::Down => self.step(1),
+            Key::BackTab | Key::Up => self.step(-1),
+            Key::Left | Key::Right if matches!(self.focus, Focus::Go | Focus::Cancel) => {
+                self.focus = match self.focus {
+                    Focus::Go => Focus::Cancel,
+                    _ => Focus::Go,
+                };
+            }
+            Key::Enter if self.focus == Focus::Cancel => return Answer::Cancelled,
+            Key::Enter => match self.first_unmet() {
+                Some(focus) => {
+                    self.missing = Some(focus);
+                    self.focus = focus;
+                }
+                None => return Answer::Confirmed,
+            },
+            Key::Char(' ' | 'x')
+                if plain && matches!(self.focus, Focus::ExcludeSignals | Focus::ExcludeUpdates) =>
+            {
+                let signals = self.focus == Focus::ExcludeSignals;
+                if let Some(Mutation::Reset { exclude, .. }) = self.mutations.first_mut() {
+                    if signals {
+                        exclude.signals = !exclude.signals;
+                    } else {
+                        exclude.updates = !exclude.updates;
+                    }
+                }
+            }
+            _ => self.edit(chord),
+        }
+        Answer::Pending
     }
 
     pub fn exclude(&self) -> Reapply {
@@ -473,58 +616,6 @@ impl Confirm {
         }
     }
 
-    pub fn reset_key(&mut self, chord: Chord) -> Answer {
-        let Some(form) = self.reset.as_mut() else {
-            return Answer::Pending;
-        };
-        let plain = chord.mods.is_none();
-        match chord.key {
-            Key::Esc => return Answer::Cancelled,
-            Key::Tab | Key::Down => form.focus = form.focus.step(1),
-            Key::BackTab | Key::Up => form.focus = form.focus.step(-1),
-            Key::Left | Key::Right
-                if matches!(form.focus, ResetFocus::Reset | ResetFocus::Cancel) =>
-            {
-                form.focus = match form.focus {
-                    ResetFocus::Reset => ResetFocus::Cancel,
-                    _ => ResetFocus::Reset,
-                };
-            }
-            Key::Enter if form.focus == ResetFocus::Cancel => return Answer::Cancelled,
-            Key::Enter if form.reason.as_str().trim().is_empty() => {
-                form.reason_missing = true;
-                form.focus = ResetFocus::Reason;
-            }
-            Key::Enter => return Answer::Confirmed,
-            Key::Char(' ' | 'x')
-                if plain
-                    && matches!(
-                        form.focus,
-                        ResetFocus::ExcludeSignals | ResetFocus::ExcludeUpdates
-                    ) =>
-            {
-                let signals = form.focus == ResetFocus::ExcludeSignals;
-                if let Some(Mutation::Reset { exclude, .. }) = self.mutations.first_mut() {
-                    if signals {
-                        exclude.signals = !exclude.signals;
-                    } else {
-                        exclude.updates = !exclude.updates;
-                    }
-                }
-            }
-            _ if form.focus == ResetFocus::Reason => {
-                form.reason.key(chord);
-                form.reason_missing = false;
-                let text = form.reason.as_str().trim().to_string();
-                if let Some(Mutation::Reset { reason, .. }) = self.mutations.first_mut() {
-                    *reason = text;
-                }
-            }
-            _ => {}
-        }
-        Answer::Pending
-    }
-
     pub fn batch(mutations: Vec<Mutation>) -> Self {
         let typed_word = if mutations.iter().any(Mutation::destroys_history) {
             Some("delete".to_string())
@@ -533,12 +624,31 @@ impl Confirm {
         } else {
             None
         };
-        Self {
+        let first = mutations.first().cloned();
+        let reason = first.as_ref().and_then(|m| match m {
+            Mutation::Terminate { reason, .. } | Mutation::Reset { reason, .. } => {
+                Some(LineEdit::from(reason.as_str()))
+            }
+            _ => None,
+        });
+        let name = first.as_ref().and_then(|m| match m {
+            Mutation::Signal { name, .. } | Mutation::Update { name, .. } => {
+                Some(LineEdit::from(name.as_str()))
+            }
+            _ => None,
+        });
+        let mut confirm = Self {
             mutations,
             typed_word,
-            entered: String::new(),
-            reset: None,
-        }
+            entered: LineEdit::default(),
+            reason,
+            name,
+            range: None,
+            focus: Focus::Go,
+            missing: None,
+        };
+        confirm.focus = confirm.order()[0];
+        confirm
     }
 
     pub fn first(&self) -> &Mutation {
@@ -560,7 +670,7 @@ impl Confirm {
     pub fn is_satisfied(&self) -> bool {
         match &self.typed_word {
             None => true,
-            Some(word) => self.entered.trim() == word,
+            Some(word) => self.entered.as_str().trim() == word,
         }
     }
 
@@ -575,14 +685,6 @@ impl Confirm {
                 self.first().subject_plural()
             )
         })
-    }
-
-    pub fn prompt(&self) -> String {
-        match &self.typed_word {
-            None => "⏎ to confirm   Esc to cancel".into(),
-            Some(word) if self.is_satisfied() => "⏎ to confirm   Esc to cancel".into(),
-            Some(word) => format!("type `{word}` to confirm   Esc to cancel"),
-        }
     }
 }
 
@@ -764,7 +866,7 @@ mod tests {
     fn press(c: &mut Confirm, keys: &[Key]) -> Answer {
         let mut last = Answer::Pending;
         for k in keys {
-            last = c.reset_key(Chord::plain(*k));
+            last = c.key(Chord::plain(*k));
         }
         last
     }
@@ -797,9 +899,9 @@ mod tests {
     #[test]
     fn the_reset_form_edits_the_reason_into_the_command_as_it_is_typed() {
         let mut c = Confirm::reset(reset(""));
-        assert_eq!(c.reset.as_ref().unwrap().focus, ResetFocus::Reason);
+        assert_eq!(c.focus, Focus::Reason);
         for ch in "bad deploy".chars() {
-            c.reset_key(Chord::ch(ch));
+            c.key(Chord::ch(ch));
         }
         assert!(
             c.first().cli().contains("--reason 'bad deploy'"),
@@ -812,30 +914,25 @@ mod tests {
     fn the_reset_form_will_not_confirm_without_a_reason() {
         let mut c = Confirm::reset(reset(""));
         assert_eq!(press(&mut c, &[Key::Tab, Key::Enter]), Answer::Pending);
-        let form = c.reset.as_ref().unwrap();
-        assert!(form.reason_missing);
-        assert_eq!(
-            form.focus,
-            ResetFocus::Reason,
-            "back to the field that is missing"
-        );
+        assert_eq!(c.missing, Some(Focus::Reason));
+        assert_eq!(c.focus, Focus::Reason, "back to the field that is missing");
     }
 
     #[test]
     fn space_ticks_a_box_and_tab_walks_every_control_round() {
         let mut c = Confirm::reset(reset("why"));
         press(&mut c, &[Key::Tab]);
-        c.reset_key(Chord::ch(' '));
+        c.key(Chord::ch(' '));
         assert!(!c.exclude().signals);
         assert!(c.exclude().updates);
         assert!(!c.first().cli().contains("Signal"), "{}", c.first().cli());
 
         press(&mut c, &[Key::Tab, Key::Tab, Key::Tab, Key::Tab]);
-        assert_eq!(c.reset.as_ref().unwrap().focus, ResetFocus::Reason);
+        assert_eq!(c.focus, Focus::Reason);
         press(&mut c, &[Key::BackTab]);
-        assert_eq!(c.reset.as_ref().unwrap().focus, ResetFocus::Cancel);
+        assert_eq!(c.focus, Focus::Cancel);
         press(&mut c, &[Key::Tab]);
-        c.reset_key(Chord::ch(' '));
+        c.key(Chord::ch(' '));
         assert!(!c.exclude().signals, "a space in the reason is text");
     }
 
@@ -989,14 +1086,104 @@ mod tests {
 
         let mut confirm = Confirm::new(delete);
         assert_eq!(confirm.typed_word.as_deref(), Some("delete"));
+        assert_eq!(confirm.focus, Focus::Word, "it opens on the word");
         assert!(!confirm.is_satisfied(), "a keypress is too cheap for this");
-        assert!(confirm.prompt().contains("type `delete`"));
+        assert_eq!(press(&mut confirm, &[Key::Enter]), Answer::Pending);
+        assert_eq!(confirm.missing, Some(Focus::Word));
 
-        confirm.entered = "delet".into();
+        for ch in "delet".chars() {
+            confirm.key(Chord::ch(ch));
+        }
         assert!(!confirm.is_satisfied(), "nearly is not the same as typed");
-        confirm.entered = "delete".into();
+        assert_eq!(confirm.missing, None, "typing clears the complaint");
+        confirm.key(Chord::ch('e'));
         assert!(confirm.is_satisfied());
-        assert!(confirm.prompt().contains("⏎"));
+        assert_eq!(press(&mut confirm, &[Key::Enter]), Answer::Confirmed);
+    }
+
+    #[test]
+    fn terminate_opens_on_its_reason_which_every_target_shares() {
+        let mut c = Confirm::batch(vec![terminate("terminated from tmprl"), terminate("x")]);
+        assert_eq!(c.order()[0], Focus::Reason);
+        assert_eq!(c.reason.as_ref().unwrap().as_str(), "terminated from tmprl");
+        c.key(Chord::ch('!'));
+        for m in &mut c.mutations {
+            assert_eq!(
+                m.reason_mut().map(|r| r.as_str()),
+                Some("terminated from tmprl!")
+            );
+        }
+        assert_eq!(
+            c.order(),
+            vec![Focus::Reason, Focus::Word, Focus::Go, Focus::Cancel]
+        );
+    }
+
+    #[test]
+    fn a_signal_will_not_go_without_a_name() {
+        let signal = Mutation::Signal {
+            namespace: "d".into(),
+            workflow_id: "w".into(),
+            run_id: "r".into(),
+            name: String::new(),
+            input: None,
+        };
+        let mut c = Confirm::new(signal);
+        assert_eq!(c.focus, Focus::Name);
+        assert_eq!(press(&mut c, &[Key::Enter]), Answer::Pending);
+        assert_eq!(c.missing, Some(Focus::Name));
+        for ch in "approve".chars() {
+            c.key(Chord::ch(ch));
+        }
+        assert!(
+            c.first().cli().contains("--name approve"),
+            "{}",
+            c.first().cli()
+        );
+        assert_eq!(press(&mut c, &[Key::Enter]), Answer::Confirmed);
+    }
+
+    #[test]
+    fn a_backfill_reads_its_range_as_it_is_typed() {
+        let m = Mutation::BackfillSchedule {
+            namespace: "d".into(),
+            schedule_id: "nightly".into(),
+            range: TimeRange {
+                start_ms: 0,
+                end_ms: 0,
+            },
+            overlap: Overlap::default(),
+        };
+        let now = 1_788_652_800_000;
+        let mut c = Confirm::backfill(m, "", now);
+        assert_eq!(c.focus, Focus::Range);
+        assert_eq!(press(&mut c, &[Key::Enter]), Answer::Pending);
+        assert_eq!(c.missing, Some(Focus::Range));
+        for ch in "-1d..now".chars() {
+            c.key(Chord::ch(ch));
+        }
+        assert_eq!(c.range.as_ref().unwrap().error, None);
+        let Mutation::BackfillSchedule { range, .. } = c.first() else {
+            unreachable!()
+        };
+        assert_eq!((range.start_ms, range.end_ms), (now - 86_400_000, now));
+        c.key(Chord::plain(Key::Backspace));
+        assert!(
+            c.range.as_ref().unwrap().error.is_some(),
+            "`-1d..no` is not a range"
+        );
+        assert_eq!(press(&mut c, &[Key::Enter]), Answer::Pending);
+    }
+
+    #[test]
+    fn a_dialog_with_nothing_to_fill_in_opens_on_its_button() {
+        let c = Confirm::new(Mutation::Cancel {
+            namespace: "d".into(),
+            workflow_id: "w".into(),
+            run_id: "r".into(),
+        });
+        assert_eq!(c.focus, Focus::Go);
+        assert_eq!(c.order(), vec![Focus::Go, Focus::Cancel]);
     }
 
     #[test]
@@ -1004,7 +1191,7 @@ mod tests {
         let confirm = Confirm::new(terminate("stuck"));
         assert_eq!(confirm.typed_word, None);
         assert!(confirm.is_satisfied());
-        assert!(confirm.prompt().contains("⏎ to confirm"));
+        assert!(!confirm.order().contains(&Focus::Word));
     }
 
     fn sit() -> Target<'static> {
