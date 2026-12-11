@@ -291,6 +291,12 @@ impl App {
     }
 
     pub(super) fn clamp_cursor(&mut self) {
+        // <C-o> sets the row before the history it returns to has loaded; clamping to its zero rows would lose it.
+        if self.view.screen == Screen::History
+            && matches!(self.view.history, Loadable::NotAsked | Loadable::Loading)
+        {
+            return;
+        }
         let len = self.row_count();
         self.view.cursor = self.view.cursor.min(len.saturating_sub(1));
         if len == 0 {

@@ -65,7 +65,7 @@ project testable:
 |---|---|---|---|
 | `tmprl-client` | built | Integration tests against `temporal server start-dev`, and the codec client against a real socket | 100 |
 | `tmprl-core` | built | Plain unit tests. No server, no terminal, no async runtime. | 544 |
-| `tmprl-tui` | built | Rendered into ratatui's `TestBackend` and asserted on | 614 |
+| `tmprl-tui` | built | Rendered into ratatui's `TestBackend` and asserted on | 615 |
 | `tmprl-ui` | built | Plain unit tests over the layout tree | 47 |
 
 That `tmprl-core` carries the most tests while needing the least to run them is the
@@ -781,3 +781,4 @@ Collected because each one cost real time to discover.
 | **The note is empty inside `apply`** | `App::handle` takes the note before applying a message and puts it back only if nothing set a new one, so code in a message arm that reads `self.note` to extend it finds `None`. Keep what to say somewhere of its own, as `View::follow_on_load` does for a reset. |
 | **A reset fails a workflow task on purpose** | The new run's history has a `WorkflowTaskFailed` with cause `ResetWorkflow` at the reset point. Mapped as a failure it counts on the workflow bar and stops `]f`, so it is mapped `Canceled`, and it carries `baseRunId` for the `reset from` line. |
 | **`--reapply-exclude` repeats, it does not split** | `--reapply-exclude Signal --reapply-exclude Update` is what the web UI's two ticked boxes send; `Signal,Update` is refused, and `All` adds every exclude type the server knows, more than the two boxes. |
+| **`App::run` clamps the cursor after every action** | A row set before its history has loaded, as `<C-o>` sets it, met zero rows and became 0. `clamp_cursor` leaves a history's cursor alone until the history has rows; the first page clamps it. |

@@ -723,6 +723,54 @@ fn a_found_child_opens_and_jump_back_returns_to_the_parent() {
 }
 
 #[test]
+fn jump_back_from_a_related_workflow_lands_on_the_row_it_left() {
+    use tmprl_core::history::{Category as C, GroupRef as G, Outcome as O, Role as R};
+    let mut app = app();
+    loaded(&mut app, vec![wf("default", "r1", 100)], vec![]);
+    app.run("nav.open", None);
+    let parent = || {
+        let mut events = vec![hev(1, G::Workflow, R::Opens, C::Workflow).with_subject("Order")];
+        for (id, name) in [(2, "a"), (4, "b"), (6, "c"), (8, "d"), (10, "e")] {
+            events.push(hev(id, G::Opened(id), R::Opens, C::Activity).with_subject(name));
+            events.push(
+                hev(id + 1, G::Opened(id), R::Closes, C::Activity).with_outcome(O::Completed),
+            );
+        }
+        events
+    };
+    app.handle(Msg::History {
+        generation: app.view.generation,
+        result: Ok((parent(), Vec::new())),
+    });
+    app.run("motion.top", None);
+    for _ in 0..3 {
+        app.run("motion.down", None);
+    }
+    let left = app.view.cursor;
+    let label = app.view.search_labels()[left].clone();
+
+    app.handle(Msg::Related {
+        from: ("default".into(), "r1".into()),
+        id: "inv-1".into(),
+        result: Ok(vec![wf("default", "i1", 200)]),
+    });
+    assert_eq!(app.view.viewing.as_ref().unwrap().run_id, "i1");
+
+    app.run("nav.jump-back", None);
+    app.handle(Msg::History {
+        generation: app.view.generation,
+        result: Ok((parent(), Vec::new())),
+    });
+    assert_eq!(app.view.viewing.as_ref().unwrap().run_id, "r1");
+    assert_eq!(
+        app.view.search_labels()[app.view.cursor],
+        label,
+        "back on the row it left ({left}), not row {}",
+        app.view.cursor
+    );
+}
+
+#[test]
 fn a_lookup_answering_after_the_reader_moved_on_is_dropped() {
     let mut app = viewing_a_parent_of("ship-1");
     app.handle(Msg::Related {
