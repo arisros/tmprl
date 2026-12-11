@@ -411,7 +411,7 @@ impl App {
         self.find_related(namespace, workflow_id, run_id);
     }
 
-    fn find_related(
+    pub(super) fn find_related(
         &mut self,
         namespace: Option<String>,
         workflow_id: String,

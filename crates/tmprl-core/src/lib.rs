@@ -16,6 +16,7 @@ pub mod jumplist;
 pub mod key;
 pub mod keymap;
 pub mod line;
+pub mod links;
 pub mod loadable;
 pub mod locate;
 pub mod lsp;

@@ -155,6 +155,7 @@ pub struct SourceWait {
     pub asking: Option<String>,
     pub since_ms: i64,
     pub(crate) request: Option<u64>,
+    pub link: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -405,6 +406,8 @@ pub struct App {
     source_finder: bool,
     source_lsp: bool,
     source_servers: Vec<(String, String)>,
+    links_command: Option<String>,
+    linked: Vec<tmprl_core::links::Link>,
     pub jumps: Jumplist<Jump>,
     scan: Option<Scan>,
     pub search: Search,
@@ -524,6 +527,8 @@ impl App {
             source_finder: true,
             source_lsp: true,
             source_servers: Vec::new(),
+            links_command: None,
+            linked: Vec::new(),
             jumps: Jumplist::default(),
             scan: None,
             search: Search::default(),
@@ -576,6 +581,7 @@ impl App {
                     self.source_finder = cfg.source_builtin;
                     self.source_lsp = cfg.source_lsp;
                     self.source_servers = cfg.source_servers.clone();
+                    self.links_command = cfg.links.clone();
                     if let Some(depth) = cfg.colors {
                         self.theme = Theme::new(depth, &self.theme_overrides);
                     }
@@ -754,7 +760,7 @@ impl App {
                 }
                 self.apply_decoded();
                 if self.source_decoding() {
-                    self.open_source();
+                    self.resume_resolver();
                 }
             }
             Msg::Decoded(Err(e)) => {
@@ -763,7 +769,7 @@ impl App {
                 }
                 self.fail(e, Note::Error);
                 if self.source_decoding() {
-                    self.open_source();
+                    self.resume_resolver();
                 }
             }
             Msg::SearchAttributes { namespace, result } => {
@@ -1258,6 +1264,7 @@ impl App {
             Action::OpenPipe => self.open_pipe(),
             Action::OpenEditor => self.open_editor(),
             Action::OpenSource => self.open_source(),
+            Action::OpenLinked => self.open_linked(),
             Action::OpenChild => self.open_child(),
             Action::OpenParent => self.open_parent(),
             Action::ToggleInfo => self.toggle_info(),

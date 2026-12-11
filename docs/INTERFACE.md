@@ -97,6 +97,9 @@ lsp     = true                  # false: gf's search reads the text only, and st
 
 [source.servers]
 go = "gopls"                    # a language's server in place of its default
+
+[links]
+command = "~/bin/find-links"    # asked by gl which workflows a row points to
 ```
 
 ### Icons are optional
@@ -575,6 +578,7 @@ closed is refused with a message instead of polling for events that can never ar
 | `<C-w>j` (`<C-w>l` when the pane is beside the list) | focus the payload pane: `j` `k` `<C-d>` `<C-u>` `<C-f>` `<C-b>` `gg` `G` scroll it, `<C-w>k` (`<C-w>h`) or `<Esc>` goes back | **live** |
 | `<leader>e` | open the payloads in `$EDITOR`, read-only | **live** |
 | `gf` | go to the source of the focused event, through the resolver `[source] command` names, or with none the failure's stack trace, then the registered name | **live** |
+| `gl` | open the workflows the focused row links to, as the program `[links] command` names answers; `<C-o>` comes back | **live** |
 | `gc` / `gp` | open the child workflow under the cursor / the parent of this one; `<C-o>` comes back | **live** |
 | `gi` | show or hide workflow info: on a history the card under the workflow bar (identity, timing, limits, what it is waiting on, lineage, memo, search attributes), on the workflow list the preview beside it. The payload pane is left as it is | **live** |
 
@@ -959,11 +963,43 @@ the same spinner. A server that is missing or fails leaves the text's answer, an
 is none the error names what the server said, such as a workspace it could not load.
 `[source.servers]` gives a language another command; `[source] lsp = false` starts none.
 
+### Following a link
+
+`gc` and `gp` follow what Temporal records: a child and its parent. A workflow that starts
+another from an activity, or through a queue, leaves only an id in a payload, and Temporal
+does not know the two are related. `gl` asks a program you name which workflows the row
+under the cursor points to:
+
+```toml
+[links]
+command = "~/bin/find-links"
+```
+
+It is run like the `gf` resolver: split on whitespace with a leading `~/` expanded, no shell,
+the same JSON object on stdin, the group's payloads decoded through the codec first, the same
+waiting card, `Esc` to stop, killed after 60 seconds. It prints one workflow id per line,
+optionally followed by a tab and a label. One id opens that workflow in the namespace being
+read; several open a `linked workflows` picker numbered like `gf`'s, `1` to `9` opening one at
+once. `<C-o>` comes back either way. Printing nothing says there is no link from this row; a
+non-zero exit shows the last line of its stderr. With no `[links] command`, `gl` says so and
+does nothing else.
+
+What links to what is the program's business, so both directions are one script. For
+example, an activity whose result carries the id of the workflow it started, and that
+workflow's input carrying the id of the one that started it:
+
+```sh
+#!/bin/sh
+jq -r '.workflow.id as $self
+  | [.payloads | .. | objects | (.taskmaster.id?, .document_id?) // empty | strings]
+  | unique | map(select(. != $self)) | .[]'
+```
+
 ## Configuration files
 
 | File | Holds |
 |---|---|
-| `~/.config/tmprl/config.toml` | codec server endpoint, payload pane position, display timezone, yank limit, the dashboard's refresh interval and per-profile accent, `readonly`, `api_key`, `api_key_cmd` and `env`, **live**; other refresh intervals and defaults *planned* |
+| `~/.config/tmprl/config.toml` | codec server endpoint, payload pane position, display timezone, yank limit, the dashboard's refresh interval and per-profile accent, `readonly`, `api_key`, `api_key_cmd` and `env`, the `gf` and `gl` resolvers, **live**; other refresh intervals and defaults *planned* |
 | `~/.config/tmprl/dashboard.toml` | the dashboard's panels and their arrangement, **live** |
 | `~/.config/tmprl/keys.toml` | key chord → command id, **live** |
 | `~/.config/tmprl/theme.toml` | palette slot → colour, **live** |

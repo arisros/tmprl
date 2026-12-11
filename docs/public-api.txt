@@ -63,6 +63,7 @@ history.detail-up	History	Scroll the payload pane up
 payload.pipe	History	Pipe payloads through a command
 payload.edit	History	Open the payloads in $EDITOR
 history.source	History	Go to the source of this event
+history.linked	History	Open the workflows this event links to
 history.child	History	Open the child workflow
 history.parent	History	Open the parent workflow
 history.info	History	Show or hide the workflow info card
@@ -185,6 +186,7 @@ NORMAL	gd	nav.dashboard
 NORMAL	gf	history.source
 NORMAL	gg	motion.top
 NORMAL	gi	history.info
+NORMAL	gl	history.linked
 NORMAL	gp	history.parent
 NORMAL	gs	nav.schedules
 NORMAL	gw	nav.workflows

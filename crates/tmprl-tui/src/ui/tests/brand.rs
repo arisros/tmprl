@@ -136,6 +136,7 @@ fn gf_waits_behind_a_card_with_the_mark_the_stage_and_the_time() {
         asking: Some("tmprl-source".into()),
         since_ms: crate::app::now_ms() - 3_000,
         request: Some(1),
+        link: false,
     });
     let out = draw(&mut app, 110, 30);
     assert!(out.contains("▀▀▀▀▀▀▀▀▀▀"), "{out}");

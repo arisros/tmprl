@@ -79,6 +79,7 @@ pub enum Action {
     OpenPipe,
     OpenEditor,
     OpenSource,
+    OpenLinked,
     OpenChild,
     OpenParent,
     ToggleInfo,
@@ -211,6 +212,7 @@ impl Registry {
             "payload.pipe",       "History",     "Pipe payloads through a command" => OpenPipe;
             "payload.edit",       "History",     "Open the payloads in $EDITOR" => OpenEditor;
             "history.source",     "History",     "Go to the source of this event" => OpenSource;
+            "history.linked",     "History",     "Open the workflows this event links to" => OpenLinked;
             "history.child",      "History",     "Open the child workflow"   => OpenChild;
             "history.parent",     "History",     "Open the parent workflow"  => OpenParent;
             "history.info",       "History",     "Show or hide the workflow info card" => ToggleInfo;
