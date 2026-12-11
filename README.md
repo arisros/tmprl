@@ -21,10 +21,6 @@ A keyboard-driven terminal client for <a href="https://temporal.io">Temporal</a>
 
 ![A recorded tmprl session: a query, a failed history with its payload, the info card, gf through the places the event passed to the code, the timeline, the dashboard, and a workflow that keeps retrying](https://raw.githubusercontent.com/arisros/tmprl/main/docs/img/demo.gif)
 
-<sub>Every picture here is the [sample cluster](demo/README.md): a made-up freight forwarder
-on a local dev server, with invented names and addresses. `demo/run.sh up` starts it and
-`demo/run.sh record` records them again.</sub>
-
 ## Quickstart
 
 ```sh
