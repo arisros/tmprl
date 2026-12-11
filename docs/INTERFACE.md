@@ -400,7 +400,7 @@ column of its own rather than painting over a value.
 
 ### Editing a line
 
-Every line typed into, the `/` `:` `!` prompts, the query bar and the name prompts, edits the
+Every line typed into, the `/` `:` `!` prompts, the query bar and the dialogs' fields, edits the
 same way, with the shell's keys rather than vim's: each is typed once and sent. **live**
 
 | Key | |
@@ -591,14 +591,14 @@ closed is refused with a message instead of polling for events that can never ar
 | `<leader>q` / `<C-c>` | quit | **live** |
 | `<C-q>` | send selection to the quickfix list | planned |
 | `<leader>mc` | cancel this workflow, or the selection | **live** |
-| `<leader>mt` | terminate this workflow, or the selection, asking for the reason first | **live** |
-| `<leader>ms` | signal this workflow, or the selection | **live** |
+| `<leader>mt` | terminate this workflow, or the selection, with the reason in the dialog | **live** |
+| `<leader>ms` | signal this workflow, or the selection, with the name in the dialog | **live** |
 | `<leader>md` | delete this workflow, or the selection | **live** |
 | `<leader>mr` | reset to the event under the cursor, in one form: reason, Exclude Signals, Exclude Updates | **live** |
 | `<leader>mp` | pause or resume a schedule | **live** |
 | `<leader>mg` | run a schedule now | **live** |
 | `<leader>mD` | delete a schedule | **live** |
-| `<leader>mb` | backfill a schedule over a past window | **live** |
+| `<leader>mb` | backfill a schedule over a past window, typed in the dialog | **live** |
 | `<leader>mn` | create a schedule, in a form | **live** |
 | `<leader>mu` | send an update and wait for its outcome | **live** |
 | `<leader>xx` | problem list, failed / timed out / terminated | **live** |
@@ -611,8 +611,8 @@ rather than an invisible selection, because *"which four thousand workflows am I
 terminate?"* should be a question with an answer on screen. Until then a batch is a `V`
 selection.
 
-Signal and update ask for a name and send no input; a payload for either is planned, and so
-is input for a query.
+Signal and update take a name in their dialog and send no input; a payload for either is
+planned, and so is input for a query.
 
 `<leader>cq` asks the open workflow's `__temporal_workflow_metadata` which queries it has and
 opens a picker over them, with each handler's description beside it and what the workflow
@@ -673,27 +673,39 @@ on a run a reset made and **↺ WAS RESET** on one that was reset, and the info 
 other end, `reset from` with the event and the reason, or `reset to`. The workflow task the
 server fails to start the new run is not counted as a failure, and `]f` does not stop on it.
 
-Every mutation routes through one confirmation modal, which displays **the equivalent
-`temporal` CLI command**. That teaches the CLI, makes the action auditable at a glance, and
-gives an escape hatch to anyone who would rather not trust a TUI with it:
+Every mutation routes through one dialog, built like the reset's, which displays **the
+equivalent `temporal` CLI command**. That teaches the CLI, makes the action auditable at a
+glance, and gives an escape hatch to anyone who would rather not trust a TUI with it:
 
 ```
-┌ confirm, terminate ────────────────────────────────────────────────┐
-│  Terminate kill-me                                                  │
-│  in default                                                         │
-│                                                                     │
-│  the equivalent command:                                            │
-│    temporal workflow terminate --namespace default --workflow-id    │
-│    kill-me --run-id 01a06850-20c6-755b-8f02-d9000b16e8cf --reason   │
-│    'terminated from tmprl'                                          │
-│                                                                     │
-│  ⏎ to confirm   Esc to cancel                                       │
-└─────────────────────────────────────────────────────────────────────┘
+┌ terminate workflow ──────────────────────────────────────────────────────────┐
+│   ✕ TERMINATE   kill-me                                                      │
+│  in default · run 01a06850-20c6-755b-8f02-d9000b16e8cf                       │
+│                                                                              │
+│▶ reason        ▕terminated from tmprl█                                    ▏  │
+│                                                                              │
+│  the equivalent command:                                                     │
+│    temporal workflow terminate --namespace default --workflow-id kill-me     │
+│    --run-id 01a06850-20c6-755b-8f02-d9000b16e8cf --reason 'terminated from   │
+│    tmprl'                                                                    │
+│                                                                              │
+│                                                  [ Terminate ]   [ Cancel ]  │
+│                                                                              │
+│  Tab next  Enter terminate  Esc cancel                                       │
+└──────────────────────────────────────────────────────────────────────────────┘
 ```
+
+What a mutation still needs is a field of its dialog, not a prompt before it: terminate's
+reason (filled with `terminated from tmprl`), the signal or update name, the backfill's time
+range (`-7d..now`, an optional overlap policy after it, checked as it is typed), and the word
+a loss costs. The dialog opens on the first field, `Tab` and `Shift-Tab` walk the fields and
+the buttons, and `Enter` goes ahead from anywhere but Cancel. When a field is empty or wrong,
+`Enter` moves to it, rings it red and says what it needs, and nothing is sent.
 
 While it is up it owns every key, so nothing bound elsewhere can fire underneath it, and `Esc`
 is always a way out. **Delete asks for more**: it destroys the history itself, not just the
-run, so it wants the word `delete` typed.
+run, so it wants the word `delete` typed, and a batch that ends or changes several workflows
+wants their count.
 
 A query-driven batch will additionally show a `CountWorkflowExecutions` dry run and require
 typing the affected count. Every mutation appends to `~/.local/state/tmprl/audit.jsonl`, failures

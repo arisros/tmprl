@@ -10,15 +10,11 @@ impl App {
         };
         let kind = prompt.kind;
         match chord.key {
-            Key::Esc => {
-                self.awaiting_reason.clear();
-                self.close_prompt();
-            }
+            Key::Esc => self.close_prompt(),
             Key::Enter => {
                 let entered = prompt.buf.as_str().trim().to_string();
                 self.close_prompt();
                 if entered.is_empty() {
-                    self.awaiting_reason.clear();
                     return;
                 }
                 self.histories
@@ -29,10 +25,7 @@ impl App {
                     PromptKind::Command => self.run_typed_command(&entered),
                     PromptKind::Pipe => self.run_pipe(entered),
                     PromptKind::Search => self.run_search(entered),
-                    PromptKind::Signal | PromptKind::Update => self.confirm_named(kind, entered),
-                    PromptKind::Backfill => self.confirm_backfill(entered),
                     PromptKind::Query => self.run_query(entered),
-                    PromptKind::Reason => self.confirm_with_reason(entered),
                 }
             }
             Key::Up | Key::Down => {
@@ -50,10 +43,7 @@ impl App {
                 self.cycle_completion(chord.key == Key::Tab)
             }
             _ => match prompt.buf.key(chord) {
-                Edit::Emptied => {
-                    self.awaiting_reason.clear();
-                    self.close_prompt();
-                }
+                Edit::Emptied => self.close_prompt(),
                 Edit::Changed => self.cmdline_cycle = None,
                 Edit::Moved | Edit::Unhandled => {}
             },

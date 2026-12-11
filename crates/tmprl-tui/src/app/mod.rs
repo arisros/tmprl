@@ -66,7 +66,6 @@ use tmprl_core::outline::{Outline, Row};
 use tmprl_core::payload::Payload;
 use tmprl_core::picker::{self, Picker, Target};
 use tmprl_core::search::{self, Search};
-use tmprl_core::timerange::parse_backfill;
 use tmprl_core::{
     Action, Chord, ColorDepth, Keymap, Loadable, Mode, PayloadPart, Pending, PendingEntry,
     Registry, Resolution, SavedView, StatusCounts, ThemeOverrides, WorkflowList, WorkflowRow,
@@ -163,11 +162,7 @@ pub enum PromptKind {
     Command,
     Pipe,
     Search,
-    Signal,
-    Update,
-    Backfill,
     Query,
-    Reason,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -182,11 +177,7 @@ impl Prompt {
             PromptKind::Command => ":",
             PromptKind::Pipe => "!",
             PromptKind::Search => "/",
-            PromptKind::Signal => "signal:",
-            PromptKind::Update => "update:",
-            PromptKind::Backfill => "backfill:",
             PromptKind::Query => "query:",
-            PromptKind::Reason => "reason:",
         }
     }
 }
@@ -396,7 +387,6 @@ pub struct App {
     pub form: Option<Form>,
     pub insert_buf: LineEdit,
     histories: HashMap<History, LineHistory>,
-    awaiting_reason: Vec<Mutation>,
     cmdline_cycle: Option<(String, usize)>,
     pub insert_target: InsertTarget,
     pub picker: Option<Picker>,
@@ -517,7 +507,6 @@ impl App {
             insert_buf: LineEdit::default(),
             histories: HashMap::new(),
             cmdline_cycle: None,
-            awaiting_reason: Vec::new(),
             insert_target: InsertTarget::Scratch,
             picker: None,
             picker_found: Vec::new(),
