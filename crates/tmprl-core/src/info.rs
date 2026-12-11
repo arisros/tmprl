@@ -2,7 +2,7 @@
 
 use crate::payload::Payload;
 use crate::pending::{PendingActivity, PendingState};
-use crate::workflow::WorkflowStatus;
+use crate::workflow::{WorkflowRow, WorkflowStatus};
 
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct Execution {
@@ -263,6 +263,72 @@ impl WorkflowInfo {
         .filter(|(_, ms)| set(*ms))
         .map(|(name, ms)| format!("{name} {}", span(ms.unwrap_or_default())))
         .collect()
+    }
+}
+
+/// The card for a list row: what `ListWorkflowExecutions` already returned, so nothing pending.
+/// How long it has run is the heading's, not a fact.
+pub fn preview(row: &WorkflowRow, stamp: impl Fn(i64) -> String) -> Card {
+    let mut facts = vec![
+        ("type", row.workflow_type.clone()),
+        ("queue", row.task_queue.clone()),
+    ];
+    if let Some(start) = row.start_time {
+        facts.push(("started", stamp(start)));
+    }
+    if let Some(at) = row.execution_time.filter(|&at| Some(at) != row.start_time) {
+        facts.push(("first task", stamp(at)));
+    }
+    if let Some(close) = row.close_time {
+        facts.push(("closed", stamp(close)));
+    }
+    // Visibility records the length only when the run closes.
+    if row.history_length > 0 {
+        facts.push((
+            "history",
+            match row.history_size_bytes {
+                0 => format!("{} events", row.history_length),
+                size => format!("{} events · {}", row.history_length, bytes(size)),
+            },
+        ));
+    }
+    if let Some(parent) = &row.parent {
+        facts.push(("parent", execution(parent)));
+    }
+    if let Some(root) = row
+        .root
+        .as_ref()
+        .filter(|r| r.workflow_id != row.workflow_id || r.run_id != row.run_id)
+        .filter(|r| row.parent.as_ref() != Some(*r))
+    {
+        facts.push(("root", execution(root)));
+    }
+    facts.push(("run", row.run_id.clone()));
+    if !row.first_run_id.is_empty() && row.first_run_id != row.run_id {
+        facts.push(("first run", row.first_run_id.clone()));
+    }
+
+    let mut wide = listed("search", &row.search_attributes);
+    wide.extend(listed("memo", &row.memo));
+
+    let mut empty = Vec::new();
+    if row.parent.is_none() {
+        empty.push("no parent");
+    }
+    if row.search_attributes.is_empty() {
+        empty.push("no search attributes");
+    }
+    if row.memo.is_empty() {
+        empty.push("no memo");
+    }
+
+    Card {
+        waiting: Vec::new(),
+        states: Vec::new(),
+        tone: Tone::Quiet,
+        facts,
+        wide,
+        empty,
     }
 }
 
@@ -612,6 +678,76 @@ mod tests {
             Some("took 1m 30s")
         );
         assert_eq!(elapsed(None, None, 0), None);
+    }
+
+    fn listed_row() -> WorkflowRow {
+        WorkflowRow {
+            workflow_id: "order-7".into(),
+            run_id: "r2".into(),
+            first_run_id: "r1".into(),
+            workflow_type: "OrderWorkflow".into(),
+            task_queue: "orders".into(),
+            status: WorkflowStatus::Completed,
+            start_time: Some(0),
+            close_time: Some(90_000),
+            history_length: 11,
+            history_size_bytes: 2048,
+            search_attributes: vec![(
+                "Tenant".into(),
+                Payload::new("json/plain", b"\"acme\"".to_vec()),
+            )],
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn a_preview_reads_the_list_row_and_claims_nothing_it_cannot_know() {
+        let card = preview(&listed_row(), |ms| format!("t{ms}"));
+        assert!(
+            card.waiting.is_empty(),
+            "the list says nothing of pending work"
+        );
+        assert_eq!(
+            card.facts,
+            vec![
+                ("type", "OrderWorkflow".to_string()),
+                ("queue", "orders".to_string()),
+                ("started", "t0".to_string()),
+                ("closed", "t90000".to_string()),
+                ("history", "11 events · 2.0 KiB".to_string()),
+                ("run", "r2".to_string()),
+                ("first run", "r1".to_string()),
+            ]
+        );
+        assert_eq!(card.wide, vec![("search", "Tenant \"acme\"".to_string())]);
+        assert_eq!(card.empty, vec!["no parent", "no memo"]);
+    }
+
+    #[test]
+    fn an_old_server_leaves_out_the_size_and_a_running_row_the_unrecorded_length() {
+        let row = WorkflowRow {
+            history_size_bytes: 0,
+            first_run_id: "r2".into(),
+            ..listed_row()
+        };
+        let card = preview(&row, |_| "t".into());
+        assert!(card.facts.contains(&("history", "11 events".to_string())));
+        assert!(!card.facts.iter().any(|(l, _)| *l == "first run"));
+
+        let running = WorkflowRow {
+            close_time: None,
+            history_length: 0,
+            ..listed_row()
+        };
+        let card = preview(&running, |_| "t".into());
+        assert!(
+            !card
+                .facts
+                .iter()
+                .any(|(l, _)| *l == "history" || *l == "closed"),
+            "{:?}",
+            card.facts
+        );
     }
 
     #[test]

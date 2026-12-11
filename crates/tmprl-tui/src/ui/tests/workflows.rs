@@ -168,4 +168,65 @@ fn the_workflow_screen_renders_at_a_cramped_size() {
     let _ = draw(&mut app, 8, 3);
     app.show_help = true;
     let _ = draw(&mut app, 20, 4);
+    app.show_help = false;
+    app.view.show_info = true;
+    let _ = draw(&mut app, 110, 4);
+    let _ = draw(&mut app, 111, 2);
+}
+
+fn previewing() -> App {
+    let mut app = app_with_workflows(&["default"]);
+    app.view.show_info = true;
+    if let Loadable::Loaded(list, _) = &mut app.view.workflows {
+        let mut rows = list.rows().to_vec();
+        rows[0].search_attributes = vec![(
+            "Tenant".into(),
+            tmprl_core::payload::Payload::new("json/plain", b"\"acme\"".to_vec()),
+        )];
+        rows[0].parent = Some(tmprl_core::info::Execution {
+            workflow_id: "batch-9".into(),
+            run_id: String::new(),
+        });
+        list.reset(rows, vec![]);
+    }
+    app
+}
+
+#[test]
+fn a_wide_list_shows_the_row_under_the_cursor_beside_it() {
+    let mut app = previewing();
+    let out = draw(&mut app, 140, 16);
+    for want in [
+        "queue",
+        "orders",
+        "history",
+        "7 events",
+        "parent",
+        "batch-9",
+        "Tenant \"acme\"",
+        "run-order-1001",
+        "no memo",
+    ] {
+        assert!(out.contains(want), "{want} missing:\n{out}");
+    }
+    assert!(
+        !out.contains("waiting on"),
+        "the list cannot know what is pending:\n{out}"
+    );
+
+    app.run("motion.down", None);
+    let out = draw(&mut app, 140, 16);
+    assert!(out.contains("run-charge-77"), "follows the cursor:\n{out}");
+    assert!(!out.contains("batch-9"), "{out}");
+}
+
+#[test]
+fn the_preview_gives_way_on_a_narrow_terminal_and_to_gi() {
+    let mut app = previewing();
+    assert!(!draw(&mut app, 109, 12).contains("run-order-1001"));
+
+    assert!(draw(&mut app, 140, 12).contains("run-order-1001"));
+    app.run("history.info", None);
+    assert!(!app.view.show_info);
+    assert!(!draw(&mut app, 140, 12).contains("run-order-1001"));
 }

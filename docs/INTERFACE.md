@@ -157,6 +157,14 @@ Leader is `Space`. A which-key-style popup appears as soon as a prefix is incomp
 | `]p` / `[p` | next / previous dashboard panel | **live** |
 | `<leader>P` | switch connection profile | **live** |
 
+From 110 columns the workflow list carries a preview of the row under the cursor on its right,
+at 40% of the width: status and how long it ran, the workflow id, then type,
+task queue, start, close, history length and size, parent, root, run, search attributes and
+memo. All of it is in the list reply already, so moving the cursor sends nothing to the
+server, and a memo the codec would decode is shown as the encoded summary until the history is
+opened. What is pending is not in that reply and is left to the history's info card. `gi`
+hides the preview and the card together.
+
 A profile is the level above the namespaces. `-` on the namespace list shows every profile in
 `temporal.toml`, with its address and namespace, and `<CR>` connects to the one under the
 cursor; `<leader>P` is the same list as a picker. A switch is the whole session: the old
@@ -564,7 +572,7 @@ closed is refused with a message instead of polling for events that can never ar
 | `<leader>e` | open the payloads in `$EDITOR`, read-only | **live** |
 | `gf` | go to the source of the focused event, through the resolver `[source] command` names, or with none the failure's stack trace, then the registered name | **live** |
 | `gc` / `gp` | open the child workflow under the cursor / the parent of this one; `<C-o>` comes back | **live** |
-| `gi` | show or hide the workflow info card under the workflow bar: identity, timing, limits, what it is waiting on, lineage, memo, search attributes. The payload pane is left as it is | **live** |
+| `gi` | show or hide workflow info: on a history the card under the workflow bar (identity, timing, limits, what it is waiting on, lineage, memo, search attributes), on the workflow list the preview beside it. The payload pane is left as it is | **live** |
 
 ### Acting
 

@@ -154,9 +154,12 @@ struct PaneAreas {
     query: ratatui::layout::Rect,
     list: ratatui::layout::Rect,
     detail: Option<ratatui::layout::Rect>,
+    preview: Option<ratatui::layout::Rect>,
 }
 
 const MIN_SIDE_BY_SIDE_WIDTH: u16 = 100;
+const MIN_PREVIEW_WIDTH: u16 = 110;
+const PREVIEW_PERCENT: u16 = 40;
 
 fn pane_body(
     area: ratatui::layout::Rect,
@@ -184,12 +187,24 @@ fn pane_body(
             query,
             list,
             detail: Some(detail),
+            preview: None,
+        }
+    } else if screen == Screen::Workflows && view.show_info && rest.width >= MIN_PREVIEW_WIDTH {
+        let [list, preview] =
+            Layout::horizontal([Constraint::Min(60), Constraint::Percentage(PREVIEW_PERCENT)])
+                .areas(rest);
+        PaneAreas {
+            query,
+            list,
+            detail: None,
+            preview: Some(preview),
         }
     } else {
         PaneAreas {
             query,
             list: rest,
             detail: None,
+            preview: None,
         }
     }
 }
@@ -225,6 +240,9 @@ fn render_pane(
         Screen::Workflows => {
             query::render(frame, areas.query, view, app, theme, focused);
             workflows::render(frame, areas.list, view, app, theme);
+            if let Some(preview) = areas.preview {
+                info::render_preview(frame, preview, view, app, theme);
+            }
             if focused && let Some(c) = &app.completion {
                 complete::render(frame, areas.list, area, c, theme);
             }
