@@ -106,7 +106,7 @@ func Workflow(ctx workflow.Context, s Shipment) (Result, error) {
 		return nil, err
 	}
 	if err := stage(ctx, s, "dispatch", doc,
-		SchedulePickupName, NotifyConsigneeName, UpdateTrackingName, CloseShipmentName); err != nil {
+		SchedulePickupName, NotifyConsigneeName, UpdateTrackingName, OpenInvoiceName, CloseShipmentName); err != nil {
 		return nil, err
 	}
 	return doc, nil

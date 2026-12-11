@@ -3,6 +3,8 @@
 A made-up freight forwarder, running on a local Temporal dev server. It gives a namespace
 the shape a real one has, so tmprl can be shown and tested without anyone's production:
 
+- an invoice per shipment, `invoice-v3`, started from an activity rather than as a child,
+  for `gl` to follow
 - two workflow types per version, `shipment-v3` and `task_shipment-v3`, and a `v2` of each
   still live beside them
 - about 25 activity types in a booking, with a framework's publish and store steps between
@@ -49,14 +51,29 @@ the sample defines it, then the hops on the way there. Press `gf` on `book_carri
 `source` picker lists where the workflow asks for it, where the worker registers it and
 `func BookCarrier`, with the cursor on the last.
 
-## Recording the README's demo
+## Following a link
+
+Each shipment's `open_invoice` activity starts an `invoice-v3` workflow, `INV-<shipment>`,
+from the activity rather than as a child, so Temporal records no link between them. The
+activity's result names the invoice and the invoice's input names the shipment.
+`demo/config/config.toml` points `gl` at `demo/find-links.sh`, which reads both with one `jq`
+line: `gl` on `open_invoice` opens the invoice, and `gl` on the invoice's first row opens the
+shipment.
+
+## Recording the README's pictures
 
 ```sh
-cargo build --release   # the tape runs target/release/tmprl, not the one on PATH
+cargo build --release   # the tapes run target/release/tmprl, not the one on PATH
 demo/run.sh up
 for w in 1 2 3 4 5 6; do demo/run.sh seed $((40 + w * 25)) -seed $w -prefix "s$w"; sleep 50; done
-vhs demo/demo.tape      # writes docs/img/demo.gif, timeline.png, info.png, source.png and help.png
+demo/run.sh record      # every tape in demo/tapes, each writing its docs/img/*.png
+vhs demo/demo.tape      # docs/img/demo.gif
 ```
 
-The waves a minute apart are what give the per-minute charts a shape. The tape turns the
-Nerd Font icons off, since vhs draws with a font that has none.
+`demo/run.sh record links mutations` records only those. The waves a minute apart are what
+give the per-minute charts a shape; `seed` also creates three schedules that fire at night.
+
+Every tape sources `demo/tapes/settings.tape`, which sets the look: Ghostty's default
+palette on black in BlexMono Nerd Font (IBM Plex Mono with the Nerd Font symbols, so the
+icons draw), and `EDITOR=nvim` with the recorder's own config, so `gf` lands in an editor
+with its colours and language server. Install that font, or change `FontFamily` there.
