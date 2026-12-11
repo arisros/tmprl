@@ -1,0 +1,9 @@
+# Only advisories are gated for now; licenses, bans and sources are not checked.
+[graph]
+all-features = true
+
+[advisories]
+# A yank is not a vulnerability, and crates.io can yank at any time.
+yanked = "warn"
+# Each entry needs the advisory id and why it does not apply to tmprl.
+ignore = []
