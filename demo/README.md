@@ -43,6 +43,9 @@ to seed a second batch without colliding with the first, `-rate 100` to go faste
 
 A few are terminated or cancelled by hand afterwards, as someone on call would.
 
+One fate is only seeded by name: `demo/run.sh seed 1 -prefix slow -scenario slow_clearance`
+starts a shipment whose `get_clearance_status` runs for 20 minutes and sends heartbeats.
+
 ## Going to the source
 
 `demo/config/config.toml` points `gf` at `demo/find-source.sh`, a resolver of a few dozen

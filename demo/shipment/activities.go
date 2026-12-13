@@ -189,6 +189,14 @@ func FileCustomsDeclaration(ctx context.Context, s Shipment) (Result, error) {
 }
 
 func GetClearanceStatus(ctx context.Context, s Shipment) (Result, error) {
+	if s.Scenario == SlowClearance {
+		for i := 0; i < 240; i++ {
+			activity.RecordHeartbeat(ctx, i)
+			if err := work(ctx, s.ID, 5000, 5000); err != nil {
+				return nil, err
+			}
+		}
+	}
 	if err := work(ctx, s.ID, 50, 220); err != nil {
 		return nil, err
 	}

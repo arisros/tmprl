@@ -101,7 +101,12 @@ func Workflow(ctx workflow.Context, s Shipment) (Result, error) {
 		return nil, err
 	}
 
-	if err := stage(ctx, s, "customs", doc,
+	customs := ctx
+	if s.Scenario == SlowClearance {
+		customs = workflow.WithStartToCloseTimeout(customs, time.Hour)
+		customs = workflow.WithHeartbeatTimeout(customs, 30*time.Second)
+	}
+	if err := stage(customs, s, "customs", doc,
 		CheckRestrictedGoodsName, FileCustomsDeclarationName, GetClearanceStatusName); err != nil {
 		return nil, err
 	}
