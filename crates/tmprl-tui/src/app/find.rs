@@ -15,6 +15,14 @@ impl App {
             picker::Kind::Queries => self.query_items(),
             picker::Kind::Source => self.hop_items(),
             picker::Kind::Links => self.link_items(),
+            picker::Kind::Compare => self
+                .comparable
+                .iter()
+                .map(|w| picker::Item {
+                    target: Target::Against(w.run_id.clone()),
+                    ..workflow_item(w)
+                })
+                .collect(),
         };
         if items.is_empty() {
             self.note = Some((
@@ -29,6 +37,7 @@ impl App {
                     picker::Kind::Queries => "this workflow lists no queries",
                     picker::Kind::Source => "the resolver named no places",
                     picker::Kind::Links => "the resolver named no workflows",
+                    picker::Kind::Compare => "nothing to compare with",
                 }
                 .into(),
                 Note::Warn,
@@ -335,6 +344,7 @@ impl App {
                 None => self.note = Some(("that place has gone".into(), Note::Warn)),
             },
             Target::Linked(id) => self.find_related(None, id, None),
+            Target::Against(run_id) => self.compare_with(&run_id),
         }
     }
 
@@ -556,5 +566,9 @@ pub(super) fn describe_pane(v: &View) -> String {
         },
         Screen::Schedules => format!("schedules  {}", v.scope.join(", ")),
         Screen::Dashboard => format!("dashboard  {}", v.scope.join(", ")),
+        Screen::Diff => match (&v.against, &v.viewing) {
+            (Some(l), Some(r)) => format!("diff  {}  {}", l.workflow_id, r.workflow_id),
+            _ => "diff".to_string(),
+        },
     }
 }

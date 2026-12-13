@@ -432,12 +432,10 @@ an id from a log or an alert.
 | `<leader>r{h,j,k,l}` | resize by 10; on a history with no window that way, the payload pane by 5% | **live** |
 | `<leader>t{o,x,n,p}` | tab open / close / next / previous | **live** |
 
-Two histories in a split will be the diff feature. There is no separate diff screen.
-
 A split forks where you are, not what you have loaded: the new pane opens on the same screen,
 scope and query and fetches its own copy. Splitting is almost always "show me this again so I
-can take one of them somewhere else". Linked scrolling, which is what turns two histories into
-a readable diff, is not built yet.
+can take one of them somewhere else". Comparing two histories has a screen of its own, see
+[Comparing two runs](#comparing-two-runs).
 
 ### Reading a history
 
@@ -581,6 +579,31 @@ closed is refused with a message instead of polling for events that can never ar
 | `gl` | open the workflows the focused row links to, as the program `[links] command` names answers; `<C-o>` comes back | **live** |
 | `gc` / `gp` | open the child workflow under the cursor / the parent of this one; `<C-o>` comes back | **live** |
 | `gi` | show or hide workflow info: on a history the card under the workflow bar (identity, timing, limits, what it is waiting on, lineage, memo, search attributes), on the workflow list the preview beside it. The payload pane is left as it is | **live** |
+| `<leader>d` | compare the workflow under the cursor, or the open history, with another run of its type | **live** |
+
+### Comparing two runs
+
+`<leader>d` lists the completed runs of the same workflow type, or every run when this one
+completed itself. The one you pick goes on the left and the one you came from on the right,
+one row per step, with the cursor on the first step that differs.
+
+| Sign | Means | Colour |
+|---|---|---|
+| none | the same on both sides | the whole row in `faint` |
+| `~` | on both sides, and different | `warn` |
+| `+` | on this side only, the other is blank | `accent` |
+
+Green and red stay with the outcome of a step, as everywhere else. Two steps differ when their
+outcome, their attempts or the kind of their error does, or when one took at least twice as
+long and over a second more. The message of an error is shown and not compared, since it often
+carries an id. Steps are matched by name in order, then steps that swapped places within a few
+rows, as parallel ones do; timers are matched whatever their id. Workflow tasks and the signals
+a workflow received are left out.
+
+The line above the rows says what differs under the cursor. `h` and `l` choose a side, `Enter`
+opens that step in that run's history and `<C-o>` comes back. `Y` yanks the row as JSON with
+both sides, `R` reads both runs again, and `Esc` while they are being read goes back. Both
+histories are read to the end first, and a run that has not closed is compared as far as it got.
 
 ### Acting
 

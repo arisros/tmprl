@@ -463,7 +463,7 @@ fn backoff(r: &RetryPolicy) -> String {
     out
 }
 
-fn interval(ms: i64) -> String {
+pub fn interval(ms: i64) -> String {
     if ms < 1000 {
         format!("{ms}ms")
     } else {

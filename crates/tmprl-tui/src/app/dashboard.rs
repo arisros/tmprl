@@ -13,7 +13,7 @@ impl App {
                 self.note = Some(("open a profile first".into(), Note::Warn));
                 return;
             }
-            Screen::History => {
+            Screen::History | Screen::Diff => {
                 self.note = Some(("go up with `-` first".into(), Note::Warn));
                 return;
             }

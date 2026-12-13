@@ -12,6 +12,7 @@ mod brand;
 mod chrome;
 mod dashboard;
 mod detail;
+mod diff;
 mod history;
 mod info;
 mod messages;

@@ -187,7 +187,7 @@ fn render_row<'a>(
     }
 }
 
-fn outcome_glyph(o: Outcome) -> char {
+pub(super) fn outcome_glyph(o: Outcome) -> char {
     match o {
         Outcome::Pending => '●',
         Outcome::Completed => '✓',
@@ -200,7 +200,7 @@ fn outcome_glyph(o: Outcome) -> char {
     }
 }
 
-fn outcome_style(o: Outcome, t: &Theme) -> Style {
+pub(super) fn outcome_style(o: Outcome, t: &Theme) -> Style {
     match o {
         Outcome::Pending => t.accent,
         Outcome::Completed => t.ok,

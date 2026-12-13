@@ -34,7 +34,11 @@ impl App {
         match self.view.screen {
             Screen::Workflows => self.view.workflow_rows().get(self.view.cursor).cloned(),
             Screen::History => self.view.viewing.clone(),
-            Screen::Profiles | Screen::Namespaces | Screen::Schedules | Screen::Dashboard => None,
+            Screen::Profiles
+            | Screen::Namespaces
+            | Screen::Schedules
+            | Screen::Dashboard
+            | Screen::Diff => None,
         }
     }
 

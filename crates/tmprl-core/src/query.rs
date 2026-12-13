@@ -36,6 +36,15 @@ pub fn by_prefix(text: &str) -> Option<String> {
     Some(format!("WorkflowId STARTS_WITH '{text}'"))
 }
 
+pub fn runs_of(workflow_type: &str, completed_only: bool) -> Option<String> {
+    let of_type = format!("WorkflowType = '{}'", quotable(workflow_type)?);
+    Some(if completed_only {
+        and(&of_type, "ExecutionStatus = 'Completed'")
+    } else {
+        of_type
+    })
+}
+
 pub(crate) fn quotable(text: &str) -> Option<&str> {
     let text = text.trim();
     (!text.is_empty() && !text.contains('\'')).then_some(text)
@@ -143,6 +152,19 @@ mod tests {
             and("B = 'this or that'", "A = 'x'"),
             "B = 'this or that' AND A = 'x'"
         );
+    }
+
+    #[test]
+    fn runs_of_a_type_can_be_limited_to_completed_ones() {
+        assert_eq!(
+            runs_of("Order", true).as_deref(),
+            Some("WorkflowType = 'Order' AND ExecutionStatus = 'Completed'")
+        );
+        assert_eq!(
+            runs_of("Order", false).as_deref(),
+            Some("WorkflowType = 'Order'")
+        );
+        assert_eq!(runs_of("it's", true), None);
     }
 
     #[test]
