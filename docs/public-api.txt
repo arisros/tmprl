@@ -67,6 +67,7 @@ history.linked	History	Open the workflows this event links to
 history.child	History	Open the child workflow
 history.parent	History	Open the parent workflow
 history.info	History	Show or hide the workflow info card
+workflow.diff	History	Compare with another run
 window.split-right	Windows	Split side by side
 window.split-down	Windows	Split above and below
 window.close	Windows	Close this window
@@ -130,6 +131,7 @@ NORMAL	<Space>P	find.profile
 NORMAL	<Space>T	app.times
 NORMAL	<Space>cq	workflow.query
 NORMAL	<Space>cs	workflow.stack
+NORMAL	<Space>d	workflow.diff
 NORMAL	<Space>e	payload.edit
 NORMAL	<Space>fb	find.pane
 NORMAL	<Space>ff	find.workflow

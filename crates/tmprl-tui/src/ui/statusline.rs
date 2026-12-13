@@ -21,7 +21,7 @@ pub fn render_header(frame: &mut Frame, area: Rect, app: &App, t: &Theme) {
         Screen::Profiles => profile_summary(app, t),
         Screen::Namespaces => namespace_summary(app, t),
         Screen::Workflows => workflow_summary(app, t),
-        Screen::History => Vec::new(),
+        Screen::History | Screen::Diff => Vec::new(),
         Screen::Schedules => schedule_summary(app, t),
         Screen::Dashboard => dashboard_summary(app, t),
     };
@@ -112,6 +112,7 @@ fn screen_name(screen: Screen, short: bool) -> &'static str {
         (Screen::Schedules, true) => "sched",
         (Screen::Dashboard, false) => "dashboard",
         (Screen::Dashboard, true) => "dash",
+        (Screen::Diff, _) => "diff",
     }
 }
 

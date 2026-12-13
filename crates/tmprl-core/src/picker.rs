@@ -14,6 +14,7 @@ pub enum Target {
     Handler(String),
     Hop(usize),
     Linked(String),
+    Against(String),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -82,6 +83,7 @@ pub enum Kind {
     Queries,
     Source,
     Links,
+    Compare,
 }
 
 impl Kind {
@@ -97,6 +99,7 @@ impl Kind {
             Kind::Queries => "queries",
             Kind::Source => "source",
             Kind::Links => "linked workflows",
+            Kind::Compare => "compare with",
         }
     }
 }

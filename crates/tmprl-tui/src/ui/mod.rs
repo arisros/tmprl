@@ -6,6 +6,7 @@ mod complete;
 mod confirm;
 mod dashboard;
 mod detail;
+mod diff;
 mod form;
 mod help;
 mod highlight;
@@ -25,6 +26,7 @@ pub use waiting::FRAME_MS;
 mod whichkey;
 mod workflows;
 
+pub(crate) use diff::label as step_label;
 pub(crate) use highlight::{highlight, match_style};
 pub(crate) use history::category_label;
 
@@ -171,6 +173,7 @@ fn pane_body(
     let query_height = match screen {
         Screen::Workflows => 1,
         Screen::History => info::height(view, area.width).min(area.height.saturating_sub(3)),
+        Screen::Diff => diff::HEADING.min(area.height.saturating_sub(3)),
         Screen::Profiles | Screen::Namespaces | Screen::Schedules | Screen::Dashboard => 0,
     };
     let [query, rest] =
@@ -249,6 +252,10 @@ fn render_pane(
         }
         Screen::Schedules => schedules::render(frame, areas.list, view, app, theme),
         Screen::Dashboard => dashboard::render(frame, areas.list, view, app, theme, focused),
+        Screen::Diff => {
+            diff::render_heading(frame, areas.query, view, theme);
+            diff::render(frame, areas.list, view, app, theme);
+        }
         Screen::History => {
             info::render(frame, areas.query, view, app, theme);
             history::render(frame, areas.list, view, app, theme);

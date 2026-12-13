@@ -16,6 +16,7 @@ fn described(pending: Vec<PendingActivity>) -> Box<Described> {
 
 mod config;
 mod dashboard;
+mod diff;
 mod find;
 mod history;
 mod info;

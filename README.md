@@ -127,6 +127,7 @@ left while their histories open on the right.
 | `gc` | open the child under the cursor | `gp` | open the parent |
 | `gl` | open the workflows this row links to, through your `[links] command` | `<C-o>` | come back |
 | `gi` | hide or show the workflow's info: the preview beside the list, the card on a history (what it waits on, timeouts, the SDK and the worker, pollers, lineage, memo, search attributes) | `gf` | go to the code behind the event, through your resolver |
+| `<Space>d` | compare this run with another of its type, step by step | `h` `l` | which run `Enter` opens |
 | `<Space>s…` `<C-w>hjkl` | splits | `<Space>t…` | tabs |
 | `<Space>N` | switch namespace | `<Space>P` | switch profile, or `-` from the namespaces |
 | `<Space>T` | times as a clock or an age | `R` | reload from the server |
@@ -304,8 +305,8 @@ flowchart LR
 | Crate | Tests | |
 |---|---|---|
 | `tmprl-client` | 102 | all network IO |
-| `tmprl-core` | 552 | no terminal, no server |
-| `tmprl-tui` | 617 | ratatui |
+| `tmprl-core` | 563 | no terminal, no server |
+| `tmprl-tui` | 631 | ratatui |
 | `tmprl-ui` | 47 | window tree |
 
 ```sh
@@ -331,7 +332,7 @@ TMPRL_REQUIRE_SERVER=1 cargo test  # what CI runs
 |---|---|
 | 0.6 | help that knows the screen, saving the query bar as a view, run chains, signal and update payloads, a task queue view, build ids on pollers, batch over a query |
 | 0.7 | export, a history opened from a file, headless `--exec` with JSON output |
-| 0.8 | quickfix, marks, diff, macros |
+| 0.8 | quickfix, marks, payloads in the diff, macros |
 
 [docs/ROADMAP.md](docs/ROADMAP.md) has each item, and what is not planned and why. Nexus
 operations already appear inside a history, and the palette is set in `theme.toml`.

@@ -4,6 +4,7 @@ use std::cell::{Cell, RefCell};
 
 use tmprl_client::{NamespaceInfo, ProfileSummary};
 use tmprl_core::dashboard::{Board, Item, Pacer};
+use tmprl_core::diff::Diff;
 use tmprl_core::history::NormalizedEvent;
 use tmprl_core::info::WorkflowInfo;
 use tmprl_core::outline::{Outline, Row};
@@ -13,7 +14,7 @@ use tmprl_core::search::Search;
 use tmprl_core::{Loadable, ScheduleRow, StatusCounts, WorkflowList, WorkflowRow};
 
 use crate::app::Screen;
-use crate::ui::category_label;
+use crate::ui::{category_label, step_label};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct RowsDrawn {
@@ -90,6 +91,14 @@ pub struct View {
     pub seek_schedule: Option<String>,
 
     pub viewing: Option<WorkflowRow>,
+    pub against: Option<WorkflowRow>,
+    pub diff: Loadable<Diff>,
+    pub diff_of: (String, String),
+    pub diff_read: usize,
+    pub diff_seek: bool,
+    pub diff_on_left: bool,
+    pub diff_task: Option<tokio::task::JoinHandle<()>>,
+    pub seek_event: Option<i64>,
     pub following: bool,
     /// Set when a reset opens its new run, which is usually still running: what to say once
     /// following starts.
@@ -150,6 +159,14 @@ impl View {
             dashboard_tasks: Vec::new(),
             seek_schedule: None,
             viewing: None,
+            against: None,
+            diff: Loadable::NotAsked,
+            diff_of: Default::default(),
+            diff_read: 0,
+            diff_seek: false,
+            diff_on_left: false,
+            diff_task: None,
+            seek_event: None,
             following: false,
             follow_on_load: None,
             timeline: true,
@@ -197,6 +214,8 @@ impl View {
         out.scope = self.scope.clone();
         out.query = self.query.clone();
         out.viewing = self.viewing.clone();
+        out.against = self.against.clone();
+        out.diff_seek = true;
         out.show_detail = self.show_detail;
         out.show_info = self.show_info;
         out.timeline = self.timeline;
@@ -216,9 +235,13 @@ impl View {
 
     pub fn stop_following(&mut self) {
         self.following = false;
-        for task in [self.follow_task.take(), self.pending_task.take()]
-            .into_iter()
-            .flatten()
+        for task in [
+            self.follow_task.take(),
+            self.pending_task.take(),
+            self.diff_task.take(),
+        ]
+        .into_iter()
+        .flatten()
         {
             task.abort();
         }
@@ -332,7 +355,25 @@ impl View {
                 .collect(),
             Screen::History => self.history_labels(),
             Screen::Dashboard => self.dashboard_items().map(Item::label).collect(),
+            Screen::Diff => self.diff_labels(),
         }
+    }
+
+    fn diff_labels(&self) -> Vec<String> {
+        let Some(diff) = self.diff.value() else {
+            return Vec::new();
+        };
+        diff.rows()
+            .iter()
+            .map(|row| {
+                [diff.left_step(row), diff.right_step(row)]
+                    .into_iter()
+                    .flatten()
+                    .map(step_label)
+                    .collect::<Vec<_>>()
+                    .join(" ")
+            })
+            .collect()
     }
 
     fn history_labels(&self) -> Vec<String> {
@@ -407,6 +448,7 @@ impl View {
             Screen::History => self.history.value().map(Outline::len).unwrap_or(0),
             Screen::Schedules => self.schedule_rows().len(),
             Screen::Dashboard => self.dashboard.as_ref().map_or(0, Board::len),
+            Screen::Diff => self.diff.value().map_or(0, |d| d.rows().len()),
         }
     }
 

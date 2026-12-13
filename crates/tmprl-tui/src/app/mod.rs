@@ -22,8 +22,10 @@
 //! | `profile` | listing the connection profiles and switching to one |
 //! | `interaction` | workflow queries: the handler picker and the answer |
 //! | `info` | the workflow info block: the describe reply and `gi` |
+//! | `diff` | comparing two runs: picking the other, reading both, opening a step |
 
 mod dashboard;
+mod diff;
 mod find;
 mod finder;
 mod history;
@@ -102,6 +104,7 @@ pub enum Screen {
     History,
     Schedules,
     Dashboard,
+    Diff,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -131,6 +134,7 @@ pub struct Jump {
     pub scope: Vec<String>,
     pub query: String,
     pub viewing: Option<WorkflowRow>,
+    pub against: Option<WorkflowRow>,
     pub cursor: usize,
     pub cursor_key: Option<(String, String)>,
 }
@@ -277,6 +281,20 @@ pub enum Msg {
         id: String,
         result: Result<Vec<WorkflowRow>, Fault>,
     },
+    Comparable {
+        from: (String, String),
+        result: Result<Vec<WorkflowRow>, Fault>,
+    },
+    DiffRead {
+        view: ViewId,
+        generation: u64,
+        events: usize,
+    },
+    Diffed {
+        view: ViewId,
+        generation: u64,
+        result: Result<Box<tmprl_core::diff::Diff>, Fault>,
+    },
     Dashboard {
         view: ViewId,
         generation: u64,
@@ -408,6 +426,7 @@ pub struct App {
     source_servers: Vec<(String, String)>,
     links_command: Option<String>,
     linked: Vec<tmprl_core::links::Link>,
+    comparable: Vec<WorkflowRow>,
     pub jumps: Jumplist<Jump>,
     scan: Option<Scan>,
     pub search: Search,
@@ -529,6 +548,7 @@ impl App {
             source_servers: Vec::new(),
             links_command: None,
             linked: Vec::new(),
+            comparable: Vec::new(),
             jumps: Jumplist::default(),
             scan: None,
             search: Search::default(),
@@ -873,6 +893,7 @@ impl App {
                         }
                         self.clamp_cursor();
                         self.maybe_decode();
+                        self.seek_event();
                         self.continue_scan(generation);
                         if let Some(said) = self.view.follow_on_load.take()
                             && !self.view.following
@@ -903,6 +924,17 @@ impl App {
                 }
             }
             Msg::Related { from, id, result } => self.related_found(from, id, result),
+            Msg::Comparable { from, result } => self.comparable_found(from, result),
+            Msg::DiffRead {
+                view,
+                generation,
+                events,
+            } => self.diff_read(view, generation, events),
+            Msg::Diffed {
+                view,
+                generation,
+                result,
+            } => self.diffed(view, generation, result),
             Msg::StartupWorkflow {
                 generation,
                 id,
@@ -1059,7 +1091,7 @@ impl App {
                     self.show_help = false;
                     self.show_messages = false;
                     self.overlay_scroll = 0;
-                } else {
+                } else if !self.stop_comparing() {
                     self.view.anchor = None;
                     self.view.detail_focus = false;
                     self.mode = Mode::Normal;
@@ -1122,6 +1154,8 @@ impl App {
             Action::MoveRight if self.on_dashboard() && !self.overlay_open() => {
                 self.step_dashboard(Heading::Right, n)
             }
+            Action::MoveLeft if self.on_diff() => self.view.diff_on_left = true,
+            Action::MoveRight if self.on_diff() => self.view.diff_on_left = false,
             Action::MoveLeft | Action::MoveRight => {}
             Action::MoveDown => self.move_cursor(n as isize),
             Action::MoveUp => self.move_cursor(-(n as isize)),
@@ -1268,6 +1302,7 @@ impl App {
             Action::OpenChild => self.open_child(),
             Action::OpenParent => self.open_parent(),
             Action::ToggleInfo => self.toggle_info(),
+            Action::Compare => self.compare(),
 
             Action::CancelWorkflow => self.confirm_mutation(MutationKind::Cancel),
             Action::TerminateWorkflow => self.confirm_mutation(MutationKind::Terminate),

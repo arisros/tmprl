@@ -83,6 +83,7 @@ pub enum Action {
     OpenChild,
     OpenParent,
     ToggleInfo,
+    Compare,
 
     SplitRight,
     SplitDown,
@@ -217,7 +218,9 @@ impl Registry {
             "history.parent",     "History",     "Open the parent workflow"  => OpenParent;
             "history.info",       "History",     "Show or hide the workflow info card" => ToggleInfo;
 
-            "window.split-right", "Windows",     "Split side by side"        => SplitRight;
+            "workflow.diff",      "History",     "Compare with another run"  => Compare;
+
+            "window.split-right", "Windows",    "Split side by side"        => SplitRight;
             "window.split-down",  "Windows",     "Split above and below"     => SplitDown;
             "window.close",       "Windows",     "Close this window"         => CloseWindow;
             "window.equalize",    "Windows",     "Give windows equal space"  => EqualizeWindows;

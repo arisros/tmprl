@@ -45,6 +45,7 @@ impl App {
                 ));
             }
             Screen::Dashboard => self.drill(),
+            Screen::Diff => self.open_step(),
         }
     }
 
@@ -63,7 +64,7 @@ impl App {
     pub(super) fn go_up(&mut self) {
         // Marked per arm: Jumplist::push drops the forward entries, so a refused move must not mark.
         match self.view.screen {
-            Screen::History => {
+            Screen::History | Screen::Diff => {
                 self.mark_jump();
                 self.view.screen = Screen::Workflows;
                 self.view.cursor = self.view.workflow_cursor;
@@ -152,6 +153,7 @@ impl App {
         self.view.queried = None;
         self.view.info = Loadable::NotAsked;
         self.view.pollers = None;
+        self.view.seek_event = None;
     }
 
     pub(super) fn here(&self) -> Jump {
@@ -160,6 +162,7 @@ impl App {
             scope: self.view.scope.clone(),
             query: self.view.query.clone(),
             viewing: self.view.viewing.clone(),
+            against: self.view.against.clone(),
             cursor: self.view.cursor,
             cursor_key: self.view.cursor_key.clone(),
         }
@@ -199,6 +202,8 @@ impl App {
         self.view.query = to.query;
         self.view.screen = to.screen;
         self.view.viewing = to.viewing;
+        self.view.against = to.against;
+        self.view.seek_event = None;
         self.view.cursor = to.cursor;
         self.view.cursor_key = to.cursor_key;
 
@@ -207,6 +212,7 @@ impl App {
             Screen::Workflows => self.load_workflows(false),
             Screen::Schedules => self.load_schedules(),
             Screen::Dashboard => self.load_dashboard(),
+            Screen::Diff => self.return_to_diff(),
             Screen::History => {
                 self.view.history = Loadable::NotAsked;
                 self.view.history_events.clear();
@@ -231,6 +237,7 @@ impl App {
                 self.load_history();
             }
             Screen::Schedules => self.load_schedules(),
+            Screen::Diff => self.load_diff(),
             Screen::Dashboard => {
                 if let Some(board) = self.view.dashboard.as_mut() {
                     board.forget();
@@ -262,6 +269,7 @@ impl App {
             self.view.piped = None;
             self.view.queried = None;
         }
+        self.view.seek_event = None;
         self.view.cursor = at;
         self.maybe_decode();
         self.remember_cursor();
@@ -297,6 +305,9 @@ impl App {
         {
             return;
         }
+        if self.view.screen == Screen::Diff && self.view.diff.value().is_none() {
+            return;
+        }
         let len = self.row_count();
         self.view.cursor = self.view.cursor.min(len.saturating_sub(1));
         if len == 0 {
@@ -329,7 +340,11 @@ impl App {
                     self.load_history();
                 }
             }
-            Screen::Profiles | Screen::Namespaces | Screen::Schedules | Screen::Dashboard => {}
+            Screen::Profiles
+            | Screen::Namespaces
+            | Screen::Schedules
+            | Screen::Dashboard
+            | Screen::Diff => {}
         }
     }
 
@@ -341,6 +356,7 @@ impl App {
             Screen::History => self.load_history(),
             Screen::Schedules => self.load_schedules(),
             Screen::Dashboard => self.load_dashboard(),
+            Screen::Diff => self.load_diff(),
         }
     }
 
@@ -350,7 +366,7 @@ impl App {
                 self.note = Some(("open a namespace first".into(), Note::Warn));
                 return;
             }
-            Screen::History => {
+            Screen::History | Screen::Diff => {
                 self.note = Some(("go up with `-` first".into(), Note::Warn));
                 return;
             }

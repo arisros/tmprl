@@ -31,6 +31,10 @@ impl App {
                 .dashboard_item()
                 .map(|i| i.field().to_string())
                 .unwrap_or_default(),
+            Screen::Diff => self
+                .diff_step()
+                .map(|g| g.subject.clone())
+                .unwrap_or_default(),
         }
     }
 
@@ -97,6 +101,12 @@ impl App {
                 .map(workflow_json)
                 .collect(),
             Screen::History => self.history_records(lo, take),
+            Screen::Diff => self
+                .view
+                .diff
+                .value()
+                .map(|d| diff_records(d, lo, take))
+                .unwrap_or_default(),
             Screen::Schedules => self
                 .view
                 .schedule_rows()
@@ -202,6 +212,7 @@ impl App {
         let row = match self.view.screen {
             Screen::Workflows => self.workflow_rows().get(self.view.cursor),
             Screen::History => self.view.viewing.as_ref(),
+            Screen::Diff => self.diff_run(),
             _ => None,
         };
         row.map(|w| pick(w).clone())
@@ -299,6 +310,34 @@ impl App {
             }
         }
     }
+}
+
+fn diff_records(diff: &tmprl_core::diff::Diff, lo: usize, take: usize) -> Vec<String> {
+    let side = |g: Option<&tmprl_core::history::Group>| match g {
+        None => "null".to_string(),
+        Some(g) => format!(
+            r#"{{"outcome":{},"attempts":{},"durationMs":{}}}"#,
+            json_string(g.outcome.label()),
+            g.attempts,
+            g.duration_ms().map_or("null".into(), |ms| ms.to_string()),
+        ),
+    };
+    diff.rows()
+        .iter()
+        .skip(lo)
+        .take(take)
+        .map(|row| {
+            let (left, right) = (diff.left_step(row), diff.right_step(row));
+            let reasons: Vec<String> = diff.reasons(row).iter().map(|r| json_string(r)).collect();
+            format!(
+                r#"{{"step":{},"left":{},"right":{},"differs":[{}]}}"#,
+                json_string(left.or(right).map_or("", |g| g.subject.as_str())),
+                side(left),
+                side(right),
+                reasons.join(","),
+            )
+        })
+        .collect()
 }
 
 pub(super) fn write_yank_file(text: &str) -> Result<std::path::PathBuf, String> {

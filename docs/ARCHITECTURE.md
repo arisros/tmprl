@@ -1,8 +1,8 @@
 # Architecture
 
 > **Read this first.** This document mixes built code with design that is not written yet,
-> and every section says which it is. §§2 to 9 are implemented and tested, with three
-> exceptions marked where they occur: macros and headless mode in §4, diff in §§6 and 7, and
+> and every section says which it is. §§2 to 9 are implemented and tested, with two
+> exceptions marked where they occur: macros and headless mode in §4, and
 > the query-driven batch at the end of §9. Those are written down in advance so the shape is
 > agreed before there is code sitting on top of it. [ROADMAP.md](ROADMAP.md) says when.
 >
@@ -64,8 +64,8 @@ project testable:
 | Crate | Status | How it is tested | Tests |
 |---|---|---|---|
 | `tmprl-client` | built | Integration tests against `temporal server start-dev`, and the codec client against a real socket | 102 |
-| `tmprl-core` | built | Plain unit tests. No server, no terminal, no async runtime. | 552 |
-| `tmprl-tui` | built | Rendered into ratatui's `TestBackend` and asserted on | 617 |
+| `tmprl-core` | built | Plain unit tests. No server, no terminal, no async runtime. | 563 |
+| `tmprl-tui` | built | Rendered into ratatui's `TestBackend` and asserted on | 631 |
 | `tmprl-ui` | built | Plain unit tests over the layout tree | 47 |
 
 That `tmprl-core` carries the most tests while needing the least to run them is the
@@ -114,6 +114,7 @@ Every file opens with a `//!` line saying what it is; this is those lines, gathe
 | `pending.rs` | what a run is doing *now*: the retry the history has no event for yet |
 | `info.rs` | a workflow's own state from `DescribeWorkflowExecution`, laid out as the info card |
 | `timeline.rs` | the time axis behind the timeline view, idle gaps folded |
+| `diff.rs` | two histories side by side: which steps match, and how the matched ones differ |
 | `workflow.rs` | the workflow list: rows, paging, ordering, counts |
 | `query.rs`, `search.rs` | visibility query strings; `/` over what is on screen |
 | `filter.rs`, `complete.rs` | the clauses a filter is built from, and completing the one being typed |
@@ -494,7 +495,9 @@ Groups are the unit of everything downstream:
 - **Timeline view** · BUILT: each group's events as dots on one axis, the web UI's layout, with
   idle stretches folded (`tmprl-core::timeline`)
 - **Outline**: a collapsible tree of groups, for jumping around a long history
-- **Diff** · planned: two histories aligned by group, via LCS
+- **Diff** · BUILT: two histories aligned by group, via LCS, then steps that swapped places
+  within a few rows (`tmprl-core::diff`). Two middles too large for an LCS table pair each step
+  with the nearest one like it instead
 
 **Stage 3: virtualise · BUILT.** Only the visible slice is ever turned into rendered rows.
 Scrolling a 100k-event history moves an index; it does not rebuild a list.
@@ -551,15 +554,14 @@ Four decisions worth recording, each pinned by a test:
   than evening them up, `:vsplit` twice gives one half and two quarters in vim too, and
   `<C-w>=` is a separate decision.
 
-Splits and tabs behave like vim's, with vim's bindings. This buys two things.
+Splits and tabs behave like vim's, with vim's bindings, so they feel right to anyone with vim
+in their fingers.
 
-The obvious one is that it feels right to anyone with vim in their fingers.
-
-The less obvious one: **diff will fall out of it.** Comparing a good run against a bad run is
-two histories in a vertical split with linked scrolling, aligned by compact-group key. There
-is no separate diff screen to build, and the comparison works for any two views, not just the
-pair someone anticipated. The split is built; the linked scrolling and the alignment are
-planned.
+**Diff is a screen, not two splits.** The first design compared two runs in a vertical split
+with linked scrolling. Two panes would have had to agree on a cursor, folds, the timeline and
+blank rows for the steps one side lacks, each with a card and a payload pane taking its width.
+One pane with two columns has one cursor and rows that always line up; the price is that `gf`
+and the payloads are one `Enter` away, in the history of either run.
 
 ### Wiring it in
 
