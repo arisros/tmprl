@@ -18,7 +18,7 @@ use tmprl_core::pending::{PendingActivity, PendingState};
 
 use super::OpError;
 use super::history::{convert, normalize_failure};
-use super::workflow::{epoch_millis, status_from_proto};
+use super::workflow::{duration_millis, epoch_millis, status_from_proto};
 use crate::Conn;
 
 #[derive(Debug, Clone, Default)]
@@ -135,10 +135,6 @@ fn task_from(t: PendingWorkflowTaskInfo) -> PendingWorkflowTask {
         started_at: t.started_time.map(epoch_millis),
         attempt: t.attempt,
     }
-}
-
-fn duration_millis(d: prost_wkt_types::Duration) -> i64 {
-    d.seconds * 1000 + i64::from(d.nanos) / 1_000_000
 }
 
 fn close_policy_label(p: ProtoClosePolicy) -> &'static str {

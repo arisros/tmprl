@@ -303,7 +303,7 @@ flowchart LR
 
 | Crate | Tests | |
 |---|---|---|
-| `tmprl-client` | 100 | all network IO |
+| `tmprl-client` | 101 | all network IO |
 | `tmprl-core` | 547 | no terminal, no server |
 | `tmprl-tui` | 616 | ratatui |
 | `tmprl-ui` | 47 | window tree |

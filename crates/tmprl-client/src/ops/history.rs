@@ -17,6 +17,7 @@ use tmprl_core::history::{
 use tmprl_core::payload::Payload;
 
 use super::OpError;
+use super::workflow::duration_millis;
 use crate::Conn;
 
 #[derive(Debug, Clone, Default)]
@@ -488,7 +489,7 @@ pub fn normalize(e: HistoryEvent) -> NormalizedEvent {
                 .field(
                     "startToFireTimeout",
                     a.start_to_fire_timeout
-                        .map(|d| format!("{}s", d.seconds))
+                        .map(|d| format!("{}s", duration_millis(d) as f64 / 1000.0))
                         .unwrap_or_default(),
                 )
         }
@@ -1042,6 +1043,25 @@ mod tests {
         assert_eq!(started.subject, "sleep-1");
         assert_eq!(fired.group, started.group, "the fired timer must join it");
         assert_eq!(fired.outcome, Outcome::Completed);
+    }
+
+    #[test]
+    fn a_timer_keeps_the_part_of_its_duration_under_a_second() {
+        let duration = |seconds, nanos| {
+            normalize(event(
+                10,
+                EventType::TimerStarted,
+                Attributes::TimerStartedEventAttributes(TimerStartedEventAttributes {
+                    start_to_fire_timeout: Some(prost_wkt_types::Duration { seconds, nanos }),
+                    ..Default::default()
+                }),
+            ))
+            .fields
+            .remove(0)
+        };
+        assert_eq!(duration(0, 500_000_000).1, "0.5s");
+        assert_eq!(duration(1, 250_000_000).1, "1.25s");
+        assert_eq!(duration(86_400, 0).1, "86400s");
     }
 
     #[test]
