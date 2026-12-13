@@ -136,6 +136,24 @@ fn a_pending_activity_is_named_in_the_first_line() {
 }
 
 #[test]
+fn a_heartbeat_is_aged_from_when_the_reply_landed() {
+    let mut app = app_with_payloads();
+    let landed = std::time::Instant::now() - std::time::Duration::from_millis(20_500);
+    app.view.info = Loadable::Loaded(described(), landed);
+    app.view.pending = vec![PendingActivity {
+        activity_type: "ImportRows".into(),
+        state: PendingState::Started,
+        attempt: 1,
+        last_heartbeat_at: Some(crate::app::now_ms() - 51_000),
+        ..Default::default()
+    }];
+    app.run("history.info", None);
+    let out = draw(&mut app, 140, 30);
+    let first = line_with(&out, "waiting on");
+    assert!(first.contains("heartbeat 30s ago (read 20s ago)"), "{out}");
+}
+
+#[test]
 fn a_bar_whose_queue_is_the_type_names_it_once() {
     let mut app = app_with_history();
     let mut info = described();

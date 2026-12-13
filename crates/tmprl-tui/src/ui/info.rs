@@ -287,7 +287,8 @@ fn bar_line<'a>(view: &View, t: &Theme, icons: bool, width: usize) -> Line<'a> {
 fn card(view: &View, icons: bool, stamp: &dyn Fn(i64) -> String) -> Option<Card> {
     let info = view.info.value()?;
     let now = now_ms();
-    let mut card = info.card(now, &view.pending, stamp);
+    let read_at = now - view.info.age().map_or(0, |a| a.as_millis() as i64);
+    let mut card = info.card(now, read_at, &view.pending, stamp);
     let worker = WorkerInfo::from_history(&view.history_events);
     card.facts
         .extend(worker.facts(view.pollers.as_deref(), now, |lang| {

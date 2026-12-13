@@ -1,0 +1,1 @@
+- **The info card shows an activity's last heartbeat**: a running activity that sends heartbeats reads `heartbeat 5s ago`, so a long one that is working looks different from one that went silent. The age is as of the last read, and says how old that read is when you are not following with `F`.

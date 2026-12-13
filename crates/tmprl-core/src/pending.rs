@@ -54,6 +54,19 @@ impl PendingActivity {
         }
     }
 
+    /// The last heartbeat of the attempt now running. The server keeps the previous attempt's
+    /// until a new one lands, and that says nothing about this one.
+    pub fn heartbeat_at(&self) -> Option<i64> {
+        match self.state {
+            PendingState::Started
+            | PendingState::CancelRequested
+            | PendingState::PauseRequested => self
+                .last_heartbeat_at
+                .filter(|&at| self.last_started_at.is_none_or(|start| at >= start)),
+            PendingState::Scheduled | PendingState::Paused | PendingState::Unspecified => None,
+        }
+    }
+
     pub fn status(&self, now_ms: i64) -> Option<String> {
         match self.state {
             PendingState::Paused | PendingState::PauseRequested | PendingState::CancelRequested => {
@@ -142,6 +155,23 @@ mod tests {
         let groups = group_events(&events);
 
         assert_eq!(for_group(&[pending("1", 3)], &groups[0], &events), None);
+    }
+
+    #[test]
+    fn only_the_running_attempts_heartbeat_counts() {
+        let mut p = pending("1", 2);
+        p.state = PendingState::Started;
+        p.last_started_at = Some(50_000);
+        assert_eq!(p.heartbeat_at(), None);
+
+        p.last_heartbeat_at = Some(40_000);
+        assert_eq!(p.heartbeat_at(), None, "the attempt before sent that one");
+
+        p.last_heartbeat_at = Some(55_000);
+        assert_eq!(p.heartbeat_at(), Some(55_000));
+
+        p.state = PendingState::Scheduled;
+        assert_eq!(p.heartbeat_at(), None, "nothing runs while it backs off");
     }
 
     #[test]

@@ -151,15 +151,19 @@ impl Wait {
 
 pub const MAX_LISTED: usize = 3;
 const VALUE_WIDTH: usize = 120;
+/// Past this a describe reply is old enough to say so. Following reads one every 5 seconds.
+const STALE_MS: i64 = 15_000;
 
 impl WorkflowInfo {
+    /// `read_at_ms` is when the describe reply behind `self` and `pending` arrived.
     pub fn card(
         &self,
         now_ms: i64,
+        read_at_ms: i64,
         pending: &[PendingActivity],
         stamp: impl Fn(i64) -> String,
     ) -> Card {
-        let (waiting, states, tone) = self.waiting_on(now_ms, pending);
+        let (waiting, states, tone) = self.waiting_on(now_ms, read_at_ms, pending);
         let mut facts = vec![("run", self.run_id.clone())];
         if !self.first_run_id.is_empty() && self.first_run_id != self.run_id {
             facts.push(("first run", self.first_run_id.clone()));
@@ -257,6 +261,7 @@ impl WorkflowInfo {
     fn waiting_on(
         &self,
         now_ms: i64,
+        read_at_ms: i64,
         pending: &[PendingActivity],
     ) -> (Vec<String>, Vec<Wait>, Tone) {
         if self.close_time.is_some() {
@@ -273,7 +278,7 @@ impl WorkflowInfo {
             if state == Wait::Retrying {
                 tone = Tone::Retrying;
             }
-            items.push((activity(p, now_ms), state));
+            items.push((activity(p, now_ms, read_at_ms), state));
         }
         if let Some(task) = &self.workflow_task {
             let state = if task.attempt > 1 {
@@ -395,7 +400,17 @@ pub fn elapsed(start: Option<i64>, close: Option<i64>, now_ms: i64) -> Option<St
     })
 }
 
-fn activity(p: &PendingActivity, now_ms: i64) -> String {
+// Aged from when it was read: aged from now, a healthy activity would look silent for as long
+// as nobody refreshed.
+fn heartbeat(at: i64, now_ms: i64, read_at_ms: i64) -> String {
+    let mut out = format!("heartbeat {} ago", span(read_at_ms - at));
+    if now_ms - read_at_ms > STALE_MS {
+        out.push_str(&format!(" (read {} ago)", span(now_ms - read_at_ms)));
+    }
+    out
+}
+
+fn activity(p: &PendingActivity, now_ms: i64, read_at_ms: i64) -> String {
     let mut out = format!("activity {}", p.activity_type);
     match p.status(now_ms) {
         Some(status) => out.push_str(&format!(" · {status}")),
@@ -404,6 +419,9 @@ fn activity(p: &PendingActivity, now_ms: i64) -> String {
                 out.push_str(&format!(" · started {} ago", span(now_ms - at)));
             }
         }
+    }
+    if let Some(at) = p.heartbeat_at() {
+        out.push_str(&format!(" · {}", heartbeat(at, now_ms, read_at_ms)));
     }
     out.push_str(&format!(" · attempt {}", p.attempts_label()));
     if let Some(f) = &p.last_failure {
@@ -502,7 +520,7 @@ mod tests {
     }
 
     fn card(info: &WorkflowInfo, now: i64, pending: &[PendingActivity]) -> Card {
-        info.card(now, pending, |ms| format!("t{ms}"))
+        info.card(now, now, pending, |ms| format!("t{ms}"))
     }
 
     fn fact<'a>(card: &'a Card, label: &str) -> Option<&'a str> {
@@ -563,6 +581,38 @@ mod tests {
         );
         assert_eq!(c.states, [Wait::Running]);
         assert_eq!(c.tone, Tone::Normal);
+    }
+
+    fn importing() -> PendingActivity {
+        PendingActivity {
+            activity_type: "ImportRows".into(),
+            state: PendingState::Started,
+            attempt: 1,
+            last_started_at: Some(0),
+            last_heartbeat_at: Some(120_000),
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn a_running_activity_says_how_long_ago_it_sent_a_heartbeat() {
+        let c = card(&running(), 2_400_000, &[importing()]);
+        assert_eq!(
+            c.waiting,
+            ["activity ImportRows · started 40m ago · heartbeat 38m ago · attempt 1/∞"]
+        );
+    }
+
+    #[test]
+    fn a_heartbeat_does_not_grow_old_because_nobody_refreshed() {
+        let waiting = |now| {
+            running()
+                .card(now, 125_000, &[importing()], |_| String::new())
+                .waiting
+                .remove(0)
+        };
+        assert!(waiting(130_000).contains("· heartbeat 5s ago ·"));
+        assert!(waiting(725_000).contains("· heartbeat 5s ago (read 10m ago) ·"));
     }
 
     #[test]
