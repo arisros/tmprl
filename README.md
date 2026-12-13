@@ -329,7 +329,7 @@ TMPRL_REQUIRE_SERVER=1 cargo test  # what CI runs
 
 | Next | |
 |---|---|
-| 0.6 | help that knows the screen, saving the query bar as a view, retry policies, run chains, signal and update payloads, a task queue view, build ids on pollers, batch over a query |
+| 0.6 | help that knows the screen, saving the query bar as a view, run chains, signal and update payloads, a task queue view, build ids on pollers, batch over a query |
 | 0.7 | export, a history opened from a file, headless `--exec` with JSON output |
 | 0.8 | quickfix, marks, diff, macros |
 
