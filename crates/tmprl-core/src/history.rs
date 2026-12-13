@@ -375,6 +375,7 @@ pub fn reset_point(events: &[NormalizedEvent], at: i64) -> Option<i64> {
 }
 
 pub const BASE_RUN_FIELD: &str = "baseRunId";
+pub const TIMER_DURATION_FIELD: &str = "startToFireTimeout";
 
 /// Where a run made by a reset came from: the workflow task the server failed to start it.
 #[derive(Debug, Clone, PartialEq, Eq)]

@@ -214,6 +214,10 @@ pub(crate) fn epoch_millis(t: prost_wkt_types::Timestamp) -> i64 {
     t.seconds * 1000 + i64::from(t.nanos) / 1_000_000
 }
 
+pub(super) fn duration_millis(d: prost_wkt_types::Duration) -> i64 {
+    d.seconds * 1000 + i64::from(d.nanos) / 1_000_000
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

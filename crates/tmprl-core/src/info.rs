@@ -2,7 +2,7 @@
 
 use crate::history::ResetOrigin;
 use crate::payload::Payload;
-use crate::pending::{PendingActivity, PendingState};
+use crate::pending::{PendingActivity, PendingState, PendingTimer, RetryPolicy};
 use crate::workflow::{WorkflowRow, WorkflowStatus};
 
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
@@ -131,6 +131,7 @@ pub enum Wait {
     Queued,
     Retrying,
     Held,
+    Timer,
     Quiet,
 }
 
@@ -153,17 +154,18 @@ pub const MAX_LISTED: usize = 3;
 const VALUE_WIDTH: usize = 120;
 /// Past this a describe reply is old enough to say so. Following reads one every 5 seconds.
 const STALE_MS: i64 = 15_000;
+const TIMERS_UNKNOWN: &str = "timers unknown until the whole history is loaded";
 
 impl WorkflowInfo {
-    /// `read_at_ms` is when the describe reply behind `self` and `pending` arrived.
     pub fn card(
         &self,
         now_ms: i64,
         read_at_ms: i64,
         pending: &[PendingActivity],
+        timers: Option<&[PendingTimer]>,
         stamp: impl Fn(i64) -> String,
     ) -> Card {
-        let (waiting, states, tone) = self.waiting_on(now_ms, read_at_ms, pending);
+        let (waiting, states, tone) = self.waiting_on(now_ms, read_at_ms, pending, timers);
         let mut facts = vec![("run", self.run_id.clone())];
         if !self.first_run_id.is_empty() && self.first_run_id != self.run_id {
             facts.push(("first run", self.first_run_id.clone()));
@@ -212,6 +214,9 @@ impl WorkflowInfo {
         wide.extend(listed("search", &self.search_attributes));
 
         let mut empty = Vec::new();
+        if self.close_time.is_none() && timers.is_none() {
+            empty.push(TIMERS_UNKNOWN);
+        }
         if self.parent.is_none() {
             empty.push("no parent");
         }
@@ -263,6 +268,7 @@ impl WorkflowInfo {
         now_ms: i64,
         read_at_ms: i64,
         pending: &[PendingActivity],
+        timers: Option<&[PendingTimer]>,
     ) -> (Vec<String>, Vec<Wait>, Tone) {
         if self.close_time.is_some() {
             return (
@@ -279,6 +285,9 @@ impl WorkflowInfo {
                 tone = Tone::Retrying;
             }
             items.push((activity(p, now_ms, read_at_ms), state));
+        }
+        if let Some((next, later)) = timers.and_then(<[_]>::split_first) {
+            items.push((timer(next, later.len(), now_ms, read_at_ms), Wait::Timer));
         }
         if let Some(task) = &self.workflow_task {
             let state = if task.attempt > 1 {
@@ -298,11 +307,11 @@ impl WorkflowInfo {
             ));
         }
         if items.is_empty() {
-            return (
-                vec!["nothing pending".into()],
-                vec![Wait::Quiet],
-                Tone::Quiet,
-            );
+            let nothing = match timers {
+                Some(_) => "nothing pending",
+                None => "no activity or child pending",
+            };
+            return (vec![nothing.into()], vec![Wait::Quiet], Tone::Quiet);
         }
         if items.len() > MAX_LISTED {
             let more = items.len() - MAX_LISTED;
@@ -402,12 +411,64 @@ pub fn elapsed(start: Option<i64>, close: Option<i64>, now_ms: i64) -> Option<St
 
 // Aged from when it was read: aged from now, a healthy activity would look silent for as long
 // as nobody refreshed.
-fn heartbeat(at: i64, now_ms: i64, read_at_ms: i64) -> String {
-    let mut out = format!("heartbeat {} ago", span(read_at_ms - at));
-    if now_ms - read_at_ms > STALE_MS {
-        out.push_str(&format!(" (read {} ago)", span(now_ms - read_at_ms)));
+fn heartbeat(p: &PendingActivity, now_ms: i64, read_at_ms: i64) -> Option<String> {
+    let timeout = p.heartbeat_timeout_ms.filter(|_| p.is_running());
+    let said = match (p.heartbeat_at(), timeout) {
+        (Some(at), _) => format!("heartbeat {} ago", span(read_at_ms - at)),
+        (None, Some(_)) => "no heartbeat yet".to_string(),
+        (None, None) => return None,
+    };
+    let mut notes = Vec::new();
+    if let Some(ms) = timeout {
+        notes.push(format!("timeout {}", interval(ms)));
+    }
+    notes.extend(stale(now_ms, read_at_ms));
+    Some(if notes.is_empty() {
+        said
+    } else {
+        format!("{said} ({})", notes.join(", "))
+    })
+}
+
+fn stale(now_ms: i64, read_at_ms: i64) -> Option<String> {
+    let age = now_ms - read_at_ms;
+    (age > STALE_MS).then(|| format!("read {} ago", span(age)))
+}
+
+fn timer(next: &PendingTimer, later: usize, now_ms: i64, read_at_ms: i64) -> String {
+    let mut out = format!("timer {}", next.timer_id);
+    if next.fires_at > now_ms {
+        out.push_str(&format!(" · fires in {}", interval(next.fires_at - now_ms)));
+    } else {
+        out.push_str(" · due");
+        if let Some(note) = stale(now_ms, read_at_ms) {
+            out.push_str(&format!(" ({note})"));
+        }
+    }
+    out.push_str(&format!(" · set for {}", interval(next.duration_ms)));
+    if later > 0 {
+        out.push_str(&format!(" · {later} more after it"));
     }
     out
+}
+
+fn backoff(r: &RetryPolicy) -> String {
+    let mut out = format!("backoff {}", interval(r.initial_ms));
+    if r.coefficient_percent > 100 {
+        out.push_str(&format!(" ×{}", r.coefficient_percent as f64 / 100.0));
+        if let Some(max) = r.maximum_ms {
+            out.push_str(&format!(", max {}", interval(max)));
+        }
+    }
+    out
+}
+
+fn interval(ms: i64) -> String {
+    if ms < 1000 {
+        format!("{ms}ms")
+    } else {
+        span(ms)
+    }
 }
 
 fn activity(p: &PendingActivity, now_ms: i64, read_at_ms: i64) -> String {
@@ -420,10 +481,13 @@ fn activity(p: &PendingActivity, now_ms: i64, read_at_ms: i64) -> String {
             }
         }
     }
-    if let Some(at) = p.heartbeat_at() {
-        out.push_str(&format!(" · {}", heartbeat(at, now_ms, read_at_ms)));
+    if let Some(heartbeat) = heartbeat(p, now_ms, read_at_ms) {
+        out.push_str(&format!(" · {heartbeat}"));
     }
     out.push_str(&format!(" · attempt {}", p.attempts_label()));
+    if let Some(retry) = p.retry.as_ref().filter(|_| p.is_retrying()) {
+        out.push_str(&format!(" · {}", backoff(retry)));
+    }
     if let Some(f) = &p.last_failure {
         out.push_str(&format!(" · last: {}", f.message));
     }
@@ -520,7 +584,7 @@ mod tests {
     }
 
     fn card(info: &WorkflowInfo, now: i64, pending: &[PendingActivity]) -> Card {
-        info.card(now, now, pending, |ms| format!("t{ms}"))
+        info.card(now, now, pending, Some(&[]), |ms| format!("t{ms}"))
     }
 
     fn fact<'a>(card: &'a Card, label: &str) -> Option<&'a str> {
@@ -607,12 +671,116 @@ mod tests {
     fn a_heartbeat_does_not_grow_old_because_nobody_refreshed() {
         let waiting = |now| {
             running()
-                .card(now, 125_000, &[importing()], |_| String::new())
+                .card(now, 125_000, &[importing()], None, |_| String::new())
                 .waiting
                 .remove(0)
         };
         assert!(waiting(130_000).contains("· heartbeat 5s ago ·"));
         assert!(waiting(725_000).contains("· heartbeat 5s ago (read 10m ago) ·"));
+    }
+
+    #[test]
+    fn a_heartbeat_is_shown_against_its_timeout() {
+        let mut p = importing();
+        p.heartbeat_timeout_ms = Some(30_000);
+        let waiting = |now, p: &PendingActivity| {
+            running()
+                .card(now, 125_000, std::slice::from_ref(p), None, |_| {
+                    String::new()
+                })
+                .waiting
+                .remove(0)
+        };
+        assert!(waiting(125_000, &p).contains("· heartbeat 5s ago (timeout 30s) ·"));
+        assert!(waiting(725_000, &p).contains("5s ago (timeout 30s, read 10m ago) ·"));
+
+        p.last_heartbeat_at = None;
+        assert!(waiting(125_000, &p).contains("· no heartbeat yet (timeout 30s) ·"));
+
+        p.heartbeat_timeout_ms = None;
+        assert!(!waiting(125_000, &p).contains("heartbeat"), "none expected");
+
+        p.heartbeat_timeout_ms = Some(30_000);
+        p.state = PendingState::Scheduled;
+        assert!(!waiting(125_000, &p).contains("heartbeat"), "not running");
+    }
+
+    fn approval(fires_at: i64) -> PendingTimer {
+        PendingTimer {
+            timer_id: "12".into(),
+            fires_at,
+            duration_ms: 86_400_000,
+        }
+    }
+
+    #[test]
+    fn a_sleeping_workflow_waits_on_its_next_timer() {
+        let timers = [approval(11_520_000), approval(20_000_000)];
+        let at = |now, read_at| running().card(now, read_at, &[], Some(&timers), |_| String::new());
+
+        let c = at(0, 0);
+        assert_eq!(
+            c.waiting,
+            ["timer 12 · fires in 3h 12m · set for 1d · 1 more after it"]
+        );
+        assert_eq!(c.states, [Wait::Timer]);
+        assert_eq!(c.tone, Tone::Normal);
+
+        assert!(at(11_520_000, 11_520_000).waiting[0].starts_with("timer 12 · due · set"));
+        assert!(
+            at(11_640_000, 11_520_000).waiting[0].starts_with("timer 12 · due (read 2m ago) ·"),
+            "it has likely fired since"
+        );
+    }
+
+    #[test]
+    fn timers_are_not_guessed_from_part_of_a_history() {
+        let mut info = running();
+        let c = info.card(0, 0, &[], None, |_| String::new());
+        assert_eq!(c.waiting, ["no activity or child pending"]);
+        assert!(c.empty.contains(&TIMERS_UNKNOWN));
+
+        info.close_time = Some(1);
+        let c = info.card(0, 0, &[], None, |_| String::new());
+        assert!(!c.empty.contains(&TIMERS_UNKNOWN), "a closed one has none");
+    }
+
+    #[test]
+    fn the_backoff_is_shown_only_while_it_matters() {
+        let mut p = importing();
+        p.last_heartbeat_at = None;
+        p.retry = Some(RetryPolicy {
+            initial_ms: 500,
+            coefficient_percent: 150,
+            maximum_ms: Some(3_600_000),
+        });
+        let waiting = |p: &PendingActivity| {
+            card(&running(), 0, std::slice::from_ref(p))
+                .waiting
+                .remove(0)
+        };
+        assert!(
+            !waiting(&p).contains("backoff"),
+            "the first attempt is fine"
+        );
+
+        p.attempt = 3;
+        p.last_failure = Some(Failure::new("boom"));
+        assert!(
+            waiting(&p).ends_with("· attempt 3/∞ · backoff 500ms ×1.5, max 1h · last: boom"),
+            "{}",
+            waiting(&p)
+        );
+
+        p.retry = Some(RetryPolicy {
+            initial_ms: 10_000,
+            coefficient_percent: 100,
+            maximum_ms: Some(1_000_000),
+        });
+        assert!(
+            waiting(&p).contains("· backoff 10s ·"),
+            "a fixed interval never reaches a maximum"
+        );
     }
 
     #[test]
