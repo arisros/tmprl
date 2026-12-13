@@ -43,8 +43,10 @@ to seed a second batch without colliding with the first, `-rate 100` to go faste
 
 A few are terminated or cancelled by hand afterwards, as someone on call would.
 
-One fate is only seeded by name: `demo/run.sh seed 1 -prefix slow -scenario slow_clearance`
-starts a shipment whose `get_clearance_status` runs for 20 minutes and sends heartbeats.
+Two fates are only seeded by name, as in `demo/run.sh seed 1 -prefix slow -scenario slow_clearance`:
+
+- `slow_clearance`: `get_clearance_status` runs for 20 minutes and sends heartbeats
+- `customs_hold`: the shipment sleeps on a 24 hour timer before customs
 
 ## Going to the source
 

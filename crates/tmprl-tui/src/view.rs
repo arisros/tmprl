@@ -8,7 +8,7 @@ use tmprl_core::history::NormalizedEvent;
 use tmprl_core::info::WorkflowInfo;
 use tmprl_core::outline::{Outline, Row};
 use tmprl_core::payload::{FlatCache, Payload};
-use tmprl_core::pending::PendingActivity;
+use tmprl_core::pending::{PendingActivity, PendingTimer, open_timers};
 use tmprl_core::search::Search;
 use tmprl_core::{Loadable, ScheduleRow, StatusCounts, WorkflowList, WorkflowRow};
 
@@ -252,6 +252,16 @@ impl View {
             .value()
             .map(WorkflowList::rows)
             .unwrap_or(&[])
+    }
+
+    /// `None` while part of the history is unread. Following always holds a page token, so there
+    /// the length the server gave decides.
+    pub fn open_timers(&self) -> Option<Vec<PendingTimer>> {
+        let outline = self.history.value()?;
+        let events = outline.events();
+        let length = self.info.value().map_or(0, |i| i.history_length);
+        let caught_up = length > 0 && events.last().is_some_and(|e| e.id >= length);
+        (self.history_token.is_empty() || caught_up).then(|| open_timers(outline.groups(), events))
     }
 
     pub fn schedule_rows(&self) -> &[ScheduleRow] {

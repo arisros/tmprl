@@ -13,6 +13,7 @@ const (
 	SlowRating         Scenario = "slow_rating"         // rate_lanes times out
 	BadTariff          Scenario = "bad_tariff"          // calculate_duties panics, with a stack trace
 	SlowClearance      Scenario = "slow_clearance"      // get_clearance_status runs 20 minutes, sending heartbeats
+	CustomsHold        Scenario = "customs_hold"        // sleeps 24 hours before customs
 )
 
 // Party is a made-up person or company. Every value is invented.

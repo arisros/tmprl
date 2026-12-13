@@ -288,7 +288,8 @@ fn card(view: &View, icons: bool, stamp: &dyn Fn(i64) -> String) -> Option<Card>
     let info = view.info.value()?;
     let now = now_ms();
     let read_at = now - view.info.age().map_or(0, |a| a.as_millis() as i64);
-    let mut card = info.card(now, read_at, &view.pending, stamp);
+    let timers = view.open_timers();
+    let mut card = info.card(now, read_at, &view.pending, timers.as_deref(), stamp);
     let worker = WorkerInfo::from_history(&view.history_events);
     card.facts
         .extend(worker.facts(view.pollers.as_deref(), now, |lang| {
@@ -351,6 +352,7 @@ pub(super) fn wait_look(wait: Wait, t: &Theme) -> (Option<char>, Style, Style) {
         Wait::Queued => (Some('○'), t.dim, t.fg),
         Wait::Retrying => (Some('↻'), t.warn, t.warn),
         Wait::Held => (Some('‖'), t.warn, t.warn),
+        Wait::Timer => (Some('◷'), t.dim, t.fg),
         Wait::Quiet => (None, t.faint, t.faint),
     }
 }
