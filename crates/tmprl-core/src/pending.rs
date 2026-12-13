@@ -102,8 +102,6 @@ pub struct PendingTimer {
     pub duration_ms: i64,
 }
 
-/// The timers still running, the next to fire first. The server lists none of them, so this is
-/// right only when `events` is the whole history.
 pub fn open_timers(groups: &[Group], events: &[NormalizedEvent]) -> Vec<PendingTimer> {
     let mut timers: Vec<PendingTimer> = groups
         .iter()

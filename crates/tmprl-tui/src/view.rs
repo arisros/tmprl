@@ -254,8 +254,6 @@ impl View {
             .unwrap_or(&[])
     }
 
-    /// `None` while part of the history is unread. Following always holds a page token, so there
-    /// the length the server gave decides.
     pub fn open_timers(&self) -> Option<Vec<PendingTimer>> {
         let outline = self.history.value()?;
         let events = outline.events();

@@ -157,8 +157,6 @@ const STALE_MS: i64 = 15_000;
 const TIMERS_UNKNOWN: &str = "timers unknown until the whole history is loaded";
 
 impl WorkflowInfo {
-    /// `read_at_ms` is when the describe reply behind `self` and `pending` arrived. `timers` is
-    /// `None` while part of the history is unread, when an open timer may have fired since.
     pub fn card(
         &self,
         now_ms: i64,
