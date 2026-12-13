@@ -30,7 +30,6 @@ impl PendingState {
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct RetryPolicy {
     pub initial_ms: i64,
-    /// 200 doubles the wait on every attempt.
     pub coefficient_percent: i64,
     pub maximum_ms: Option<i64>,
 }
@@ -73,8 +72,6 @@ impl PendingActivity {
         }
     }
 
-    /// The last heartbeat of the attempt now running. The server keeps the previous attempt's
-    /// until a new one lands, and that says nothing about this one.
     pub fn heartbeat_at(&self) -> Option<i64> {
         self.last_heartbeat_at
             .filter(|_| self.is_running())

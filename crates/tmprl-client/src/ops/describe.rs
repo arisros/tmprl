@@ -163,7 +163,6 @@ fn retry_from(r: ProtoRetryPolicy) -> Option<RetryPolicy> {
 }
 
 fn pending_from(mut p: PendingActivityInfo) -> PendingActivity {
-    // Servers older than activity options leave this out; the card then shows neither.
     let options = p.activity_options.take().unwrap_or_default();
     PendingActivity {
         heartbeat_timeout_ms: options
