@@ -4,7 +4,7 @@ use std::collections::HashMap;
 
 use temporalio_client::tonic::Request;
 use temporalio_common::protos::temporal::api::{
-    common::v1::{Payload as ProtoPayload, WorkflowExecution},
+    common::v1::{Payload as ProtoPayload, RetryPolicy as ProtoRetryPolicy, WorkflowExecution},
     enums::v1::{
         ParentClosePolicy as ProtoClosePolicy, PendingActivityState as ProtoState,
         PendingWorkflowTaskState as ProtoTaskState,
@@ -14,7 +14,7 @@ use temporalio_common::protos::temporal::api::{
 };
 use tmprl_core::info::{Execution, PendingChild, PendingWorkflowTask, WorkflowInfo};
 use tmprl_core::payload::Payload;
-use tmprl_core::pending::{PendingActivity, PendingState};
+use tmprl_core::pending::{PendingActivity, PendingState, RetryPolicy};
 
 use super::OpError;
 use super::history::{convert, normalize_failure};
@@ -154,8 +154,23 @@ fn task_state_label(s: ProtoTaskState) -> &'static str {
     }
 }
 
-fn pending_from(p: PendingActivityInfo) -> PendingActivity {
+fn retry_from(r: ProtoRetryPolicy) -> Option<RetryPolicy> {
+    Some(RetryPolicy {
+        initial_ms: r.initial_interval.map(duration_millis)?,
+        coefficient_percent: (r.backoff_coefficient * 100.0).round() as i64,
+        maximum_ms: r.maximum_interval.map(duration_millis).filter(|&ms| ms > 0),
+    })
+}
+
+fn pending_from(mut p: PendingActivityInfo) -> PendingActivity {
+    // Servers older than activity options leave this out; the card then shows neither.
+    let options = p.activity_options.take().unwrap_or_default();
     PendingActivity {
+        heartbeat_timeout_ms: options
+            .heartbeat_timeout
+            .map(duration_millis)
+            .filter(|&ms| ms > 0),
+        retry: options.retry_policy.and_then(retry_from),
         state: state_from_proto(p.state()),
         activity_id: p.activity_id,
         activity_type: p.activity_type.map(|t| t.name).unwrap_or_default(),
@@ -218,6 +233,44 @@ mod tests {
         );
         assert_eq!(p.next_attempt_at, Some(1_700_000_000_000));
         assert_eq!(p.last_worker, None, "an empty identity is no identity");
+    }
+
+    #[test]
+    fn an_activitys_options_carry_its_retry_policy_and_heartbeat_timeout() {
+        use temporalio_common::protos::temporal::api::activity::v1::ActivityOptions;
+        let seconds = |seconds| Some(prost_wkt_types::Duration { seconds, nanos: 0 });
+        let p = pending_from(PendingActivityInfo {
+            activity_options: Some(ActivityOptions {
+                heartbeat_timeout: seconds(30),
+                retry_policy: Some(ProtoRetryPolicy {
+                    initial_interval: seconds(2),
+                    backoff_coefficient: 2.0,
+                    maximum_interval: seconds(60),
+                    ..Default::default()
+                }),
+                ..Default::default()
+            }),
+            ..Default::default()
+        });
+        assert_eq!(p.heartbeat_timeout_ms, Some(30_000));
+        assert_eq!(
+            p.retry,
+            Some(RetryPolicy {
+                initial_ms: 2_000,
+                coefficient_percent: 200,
+                maximum_ms: Some(60_000),
+            })
+        );
+
+        let unset = pending_from(PendingActivityInfo {
+            activity_options: Some(ActivityOptions {
+                heartbeat_timeout: seconds(0),
+                ..Default::default()
+            }),
+            ..Default::default()
+        });
+        assert_eq!(unset.heartbeat_timeout_ms, None, "the server sends 0s");
+        assert_eq!(pending_from(PendingActivityInfo::default()).retry, None);
     }
 
     #[test]

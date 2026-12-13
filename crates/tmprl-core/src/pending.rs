@@ -28,6 +28,14 @@ impl PendingState {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct RetryPolicy {
+    pub initial_ms: i64,
+    /// 200 doubles the wait on every attempt.
+    pub coefficient_percent: i64,
+    pub maximum_ms: Option<i64>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct PendingActivity {
     pub activity_id: String,
     pub activity_type: String,
@@ -39,6 +47,8 @@ pub struct PendingActivity {
     pub last_started_at: Option<i64>,
     pub last_heartbeat_at: Option<i64>,
     pub last_worker: Option<String>,
+    pub heartbeat_timeout_ms: Option<i64>,
+    pub retry: Option<RetryPolicy>,
 }
 
 impl PendingActivity {
@@ -54,17 +64,21 @@ impl PendingActivity {
         }
     }
 
-    /// The last heartbeat of the attempt now running. The server keeps the previous attempt's
-    /// until a new one lands, and that says nothing about this one.
-    pub fn heartbeat_at(&self) -> Option<i64> {
+    pub fn is_running(&self) -> bool {
         match self.state {
             PendingState::Started
             | PendingState::CancelRequested
-            | PendingState::PauseRequested => self
-                .last_heartbeat_at
-                .filter(|&at| self.last_started_at.is_none_or(|start| at >= start)),
-            PendingState::Scheduled | PendingState::Paused | PendingState::Unspecified => None,
+            | PendingState::PauseRequested => true,
+            PendingState::Scheduled | PendingState::Paused | PendingState::Unspecified => false,
         }
+    }
+
+    /// The last heartbeat of the attempt now running. The server keeps the previous attempt's
+    /// until a new one lands, and that says nothing about this one.
+    pub fn heartbeat_at(&self) -> Option<i64> {
+        self.last_heartbeat_at
+            .filter(|_| self.is_running())
+            .filter(|&at| self.last_started_at.is_none_or(|start| at >= start))
     }
 
     pub fn status(&self, now_ms: i64) -> Option<String> {
