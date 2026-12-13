@@ -1,6 +1,6 @@
 //! Activities the server is still working on, from `DescribeWorkflowExecution`.
 
-use crate::history::{Category, Failure, Group, NormalizedEvent};
+use crate::history::{Category, Failure, Group, NormalizedEvent, TIMER_DURATION_FIELD};
 use crate::workflow::humanize_age_ms;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -95,6 +95,38 @@ impl PendingActivity {
     }
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PendingTimer {
+    pub timer_id: String,
+    pub fires_at: i64,
+    pub duration_ms: i64,
+}
+
+pub fn open_timers(groups: &[Group], events: &[NormalizedEvent]) -> Vec<PendingTimer> {
+    let mut timers: Vec<PendingTimer> = groups
+        .iter()
+        .filter(|g| g.category == Category::Timer && g.is_open())
+        .filter_map(|g| {
+            let at = events
+                .binary_search_by_key(&g.first_event()?, |e| e.id)
+                .ok()?;
+            let (_, set) = events[at]
+                .fields
+                .iter()
+                .find(|(k, _)| *k == TIMER_DURATION_FIELD)?;
+            let seconds: f64 = set.strip_suffix('s')?.parse().ok()?;
+            let duration_ms = (seconds * 1000.0).round() as i64;
+            Some(PendingTimer {
+                timer_id: g.subject.clone(),
+                fires_at: g.started_at? + duration_ms,
+                duration_ms,
+            })
+        })
+        .collect();
+    timers.sort_by_key(|t| t.fires_at);
+    timers
+}
+
 pub fn for_group<'a>(
     pending: &'a [PendingActivity],
     group: &Group,
@@ -166,6 +198,48 @@ mod tests {
         let groups = group_events(&events);
 
         assert_eq!(for_group(&[pending("1", 3)], &groups[0], &events), None);
+    }
+
+    #[test]
+    fn open_timers_are_listed_the_next_to_fire_first() {
+        let timer = |id: i64, name: &str, at: i64, set: &str| {
+            let mut e = NormalizedEvent::new(
+                id,
+                "TimerStarted",
+                Category::Timer,
+                GroupRef::Opened(id),
+                Role::Opens,
+            )
+            .with_subject(name);
+            e.time = Some(at);
+            e.fields.push((TIMER_DURATION_FIELD, set.to_string()));
+            e
+        };
+        let mut fired = NormalizedEvent::new(
+            8,
+            "TimerFired",
+            Category::Timer,
+            GroupRef::Opened(7),
+            Role::Closes,
+        )
+        .with_outcome(Outcome::Completed);
+        fired.time = Some(1_500);
+        let events = vec![
+            timer(5, "approval", 1_000, "86400s"),
+            timer(6, "poll", 1_000, "0.5s"),
+            timer(7, "done", 1_000, "0.25s"),
+            fired,
+        ];
+
+        let open = open_timers(&group_events(&events), &events);
+        let seen: Vec<(&str, i64, i64)> = open
+            .iter()
+            .map(|t| (t.timer_id.as_str(), t.fires_at, t.duration_ms))
+            .collect();
+        assert_eq!(
+            seen,
+            [("poll", 1_500, 500), ("approval", 86_401_000, 86_400_000)]
+        );
     }
 
     #[test]

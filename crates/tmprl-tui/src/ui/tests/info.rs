@@ -154,6 +154,47 @@ fn a_heartbeat_is_aged_from_when_the_reply_landed() {
 }
 
 #[test]
+fn a_timer_is_named_only_once_the_whole_history_is_read() {
+    use tmprl_core::history::{
+        Category, GroupRef, NormalizedEvent, Role, TIMER_DURATION_FIELD, group_events,
+    };
+    let mut started = NormalizedEvent::new(
+        9,
+        "TimerStarted",
+        Category::Timer,
+        GroupRef::Opened(9),
+        Role::Opens,
+    )
+    .with_time(Some(crate::app::now_ms() - 500))
+    .with_subject("12");
+    started
+        .fields
+        .push((TIMER_DURATION_FIELD, "86400s".to_string()));
+    let events = vec![started];
+    let mut app = app_with_payloads();
+    let groups = group_events(&events);
+    app.view.history = Loadable::loaded(tmprl_core::outline::Outline::new(events, groups));
+    let mut info = described();
+    info.history_length = 600;
+    app.view.info = Loadable::loaded(info.clone());
+    app.run("history.info", None);
+
+    app.view.history_token = vec![1];
+    let out = draw(&mut app, 160, 30);
+    assert!(!out.contains("timer 12 · fires"), "{out}");
+    assert!(out.contains("timers unknown"), "{out}");
+
+    info.history_length = 9;
+    app.view.info = Loadable::loaded(info);
+    let out = draw(&mut app, 160, 30);
+    let first = line_with(&out, "waiting on");
+    assert!(
+        first.contains("◷ timer 12 · fires in 23h 59m · set for 1d"),
+        "following holds a token and is still caught up:\n{out}"
+    );
+}
+
+#[test]
 fn a_bar_whose_queue_is_the_type_names_it_once() {
     let mut app = app_with_history();
     let mut info = described();

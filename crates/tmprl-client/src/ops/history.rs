@@ -13,6 +13,7 @@ use temporalio_common::protos::temporal::api::{
 };
 use tmprl_core::history::{
     BASE_RUN_FIELD, Category, Failure as CoreFailure, GroupRef, NormalizedEvent, Outcome, Role,
+    TIMER_DURATION_FIELD,
 };
 use tmprl_core::payload::Payload;
 
@@ -487,7 +488,7 @@ pub fn normalize(e: HistoryEvent) -> NormalizedEvent {
             at(Category::Timer, GroupRef::Opened(id), Role::Opens)
                 .subject(a.timer_id)
                 .field(
-                    "startToFireTimeout",
+                    TIMER_DURATION_FIELD,
                     a.start_to_fire_timeout
                         .map(|d| format!("{}s", duration_millis(d) as f64 / 1000.0))
                         .unwrap_or_default(),

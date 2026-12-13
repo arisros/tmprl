@@ -97,7 +97,11 @@ func Workflow(ctx workflow.Context, s Shipment) (Result, error) {
 	doc["inspection.outcome"] = outcome
 	_ = child
 
-	if err := workflow.Sleep(ctx, time.Second); err != nil {
+	hold := time.Second
+	if s.Scenario == CustomsHold {
+		hold = 24 * time.Hour
+	}
+	if err := workflow.Sleep(ctx, hold); err != nil {
 		return nil, err
 	}
 

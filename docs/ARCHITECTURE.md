@@ -64,8 +64,8 @@ project testable:
 | Crate | Status | How it is tested | Tests |
 |---|---|---|---|
 | `tmprl-client` | built | Integration tests against `temporal server start-dev`, and the codec client against a real socket | 102 |
-| `tmprl-core` | built | Plain unit tests. No server, no terminal, no async runtime. | 549 |
-| `tmprl-tui` | built | Rendered into ratatui's `TestBackend` and asserted on | 616 |
+| `tmprl-core` | built | Plain unit tests. No server, no terminal, no async runtime. | 552 |
+| `tmprl-tui` | built | Rendered into ratatui's `TestBackend` and asserted on | 617 |
 | `tmprl-ui` | built | Plain unit tests over the layout tree | 47 |
 
 That `tmprl-core` carries the most tests while needing the least to run them is the
