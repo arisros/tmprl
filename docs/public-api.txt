@@ -68,6 +68,9 @@ history.child	History	Open the child workflow
 history.parent	History	Open the parent workflow
 history.info	History	Show or hide the workflow info card
 workflow.diff	History	Compare with another run
+diff.next-change	History	Jump to the next difference
+diff.prev-change	History	Jump to the previous difference
+diff.only-changes	History	Show only the steps that differ
 window.split-right	Windows	Split side by side
 window.split-down	Windows	Split above and below
 window.close	Windows	Close this window
@@ -179,8 +182,10 @@ NORMAL	N	search.previous
 NORMAL	R	app.refresh
 NORMAL	V	mode.visual-line
 NORMAL	Y	yank.record
+NORMAL	[c	diff.prev-change
 NORMAL	[f	history.prev-failure
 NORMAL	[p	dashboard.prev-panel
+NORMAL	]c	diff.next-change
 NORMAL	]f	history.next-failure
 NORMAL	]p	dashboard.next-panel
 NORMAL	gc	history.child
@@ -203,6 +208,7 @@ NORMAL	y	yank.field
 NORMAL	zM	history.collapse-all
 NORMAL	zR	history.expand-all
 NORMAL	za	history.fold
+NORMAL	zd	diff.only-changes
 NORMAL	zg	history.gaps
 NORMAL	zp	history.plumbing
 V-LINE	!	payload.pipe
@@ -263,7 +269,9 @@ V-LINE	G	motion.bottom
 V-LINE	K	history.detail
 V-LINE	R	app.refresh
 V-LINE	Y	yank.record
+V-LINE	[c	diff.prev-change
 V-LINE	[f	history.prev-failure
+V-LINE	]c	diff.next-change
 V-LINE	]f	history.next-failure
 V-LINE	gg	motion.top
 V-LINE	h	motion.left
@@ -274,6 +282,7 @@ V-LINE	y	yank.field
 V-LINE	zM	history.collapse-all
 V-LINE	zR	history.expand-all
 V-LINE	za	history.fold
+V-LINE	zd	diff.only-changes
 V-LINE	zg	history.gaps
 V-LINE	zp	history.plumbing
 VISUAL	!	payload.pipe
@@ -334,7 +343,9 @@ VISUAL	G	motion.bottom
 VISUAL	K	history.detail
 VISUAL	R	app.refresh
 VISUAL	Y	yank.record
+VISUAL	[c	diff.prev-change
 VISUAL	[f	history.prev-failure
+VISUAL	]c	diff.next-change
 VISUAL	]f	history.next-failure
 VISUAL	gg	motion.top
 VISUAL	h	motion.left
@@ -345,6 +356,7 @@ VISUAL	y	yank.field
 VISUAL	zM	history.collapse-all
 VISUAL	zR	history.expand-all
 VISUAL	za	history.fold
+VISUAL	zd	diff.only-changes
 VISUAL	zg	history.gaps
 VISUAL	zp	history.plumbing
 

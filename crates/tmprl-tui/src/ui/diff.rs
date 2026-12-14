@@ -6,7 +6,7 @@ use ratatui::style::{Modifier, Style};
 use ratatui::text::{Line, Span};
 use ratatui::widgets::Paragraph;
 use tmprl_core::WorkflowRow;
-use tmprl_core::diff::{Diff, Row, Verdict};
+use tmprl_core::diff::{Diff, Row, Verdict, short_run};
 use tmprl_core::history::{Category, Group};
 use tmprl_core::info::{elapsed, interval};
 
@@ -33,10 +33,17 @@ pub fn render_heading(frame: &mut Frame, area: Rect, view: &View, t: &Theme) {
         return;
     };
     let col = column(area.width as usize);
+    let name = |w: &WorkflowRow| {
+        if left.workflow_id == right.workflow_id {
+            format!("{} {}", w.workflow_id, short_run(&w.run_id))
+        } else {
+            w.workflow_id.clone()
+        }
+    };
     let mut runs = vec![Span::raw(" ".repeat(GUTTER))];
-    runs.extend(run(left, view.diff_on_left, col, t));
+    runs.extend(run(left, &name(left), view.diff_on_left, col, t));
     runs.push(Span::styled(RULE, t.faint));
-    runs.extend(run(right, !view.diff_on_left, col, t));
+    runs.extend(run(right, &name(right), !view.diff_on_left, col, t));
 
     let mut lines = vec![Line::from(runs)];
     if let Some(diff) = view.diff.value() {
@@ -48,14 +55,11 @@ pub fn render_heading(frame: &mut Frame, area: Rect, view: &View, t: &Theme) {
     frame.render_widget(Paragraph::new(lines), area);
 }
 
-fn run<'a>(w: &WorkflowRow, chosen: bool, width: usize, t: &Theme) -> Vec<Span<'a>> {
+fn run<'a>(w: &WorkflowRow, name: &str, chosen: bool, width: usize, t: &Theme) -> Vec<Span<'a>> {
     let status = format!("{} {}  ", w.status.glyph(), w.status.query_name());
     let took = elapsed(w.start_time, w.close_time, now_ms()).unwrap_or_default();
     let room = width.saturating_sub(status.chars().count() + took.chars().count() + 2);
-    let id = format!(
-        "{:<room$}  ",
-        super::statusline::elide_middle(&w.workflow_id, room)
-    );
+    let id = format!("{:<room$}  ", super::statusline::elide_middle(name, room));
     vec![
         Span::styled(status, status_style(w.status, t)),
         Span::styled(
@@ -84,6 +88,9 @@ fn tally<'a>(diff: &Diff, t: &Theme) -> Line<'a> {
             spans.push(Span::styled(" · ", t.faint));
         }
         spans.push(Span::styled(format!("{n} {what}"), style));
+    }
+    if diff.only_changes() {
+        spans.push(Span::styled(", hidden (zd)", t.faint));
     }
     Line::from(spans)
 }

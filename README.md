@@ -128,6 +128,7 @@ left while their histories open on the right.
 | `gl` | open the workflows this row links to, through your `[links] command` | `<C-o>` | come back |
 | `gi` | hide or show the workflow's info: the preview beside the list, the card on a history (what it waits on, timeouts, the SDK and the worker, pollers, lineage, memo, search attributes) | `gf` | go to the code behind the event, through your resolver |
 | `<Space>d` | compare this run with another of its type, step by step | `h` `l` | which run `Enter` opens |
+| `]c` `[c` | next / previous difference | `zd` | only the steps that differ |
 | `<Space>s…` `<C-w>hjkl` | splits | `<Space>t…` | tabs |
 | `<Space>N` | switch namespace | `<Space>P` | switch profile, or `-` from the namespaces |
 | `<Space>T` | times as a clock or an age | `R` | reload from the server |
@@ -305,8 +306,8 @@ flowchart LR
 | Crate | Tests | |
 |---|---|---|
 | `tmprl-client` | 102 | all network IO |
-| `tmprl-core` | 563 | no terminal, no server |
-| `tmprl-tui` | 631 | ratatui |
+| `tmprl-core` | 566 | no terminal, no server |
+| `tmprl-tui` | 639 | ratatui |
 | `tmprl-ui` | 47 | window tree |
 
 ```sh

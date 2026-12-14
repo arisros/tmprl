@@ -1,7 +1,8 @@
 //! Comparing two runs: picking the other one, reading both, and opening a step of either.
 
+use super::find::workflow_item;
 use super::*;
-use tmprl_core::diff::{Diff, Side};
+use tmprl_core::diff::{Diff, Side, short_run};
 use tmprl_core::history::Group;
 
 impl App {
@@ -26,15 +27,26 @@ impl App {
             Note::Info,
         ));
         let tx = self.tx.clone();
+        let same_id = tmprl_core::query::by_execution(&mine.workflow_id, None);
         tokio::spawn(async move {
-            let result = conn
-                .list_workflows_across(
-                    std::slice::from_ref(&mine.namespace),
-                    &query,
-                    PICKER_SEARCH_LIMIT,
-                )
-                .await
-                .map(|(rows, _)| rows);
+            let scope = std::slice::from_ref(&mine.namespace);
+            let runs = |query: Option<String>| {
+                let conn = conn.clone();
+                async move {
+                    match query {
+                        Some(q) => conn
+                            .list_workflows_across(scope, &q, PICKER_SEARCH_LIMIT)
+                            .await
+                            .map(|(rows, _)| rows),
+                        None => Ok(Vec::new()),
+                    }
+                }
+            };
+            let result =
+                tokio::try_join!(runs(same_id), runs(Some(query))).map(|(mut rows, of_type)| {
+                    rows.extend(of_type);
+                    rows
+                });
             let _ = tx.send(Msg::Comparable {
                 from: (mine.namespace, mine.run_id),
                 result,
@@ -55,7 +67,8 @@ impl App {
         }
         match result {
             Ok(mut rows) => {
-                rows.retain(|w| w.run_id != mine.run_id);
+                let mut seen = HashSet::from([mine.run_id.clone()]);
+                rows.retain(|w| seen.insert(w.run_id.clone()));
                 if rows.is_empty() {
                     self.note = Some((
                         format!("no other run of {} to compare with", mine.workflow_type),
@@ -70,6 +83,89 @@ impl App {
             }
             Err(e) => self.fail_as(format!("compare: {e}"), e, Note::Error),
         }
+    }
+
+    pub(super) fn compare_items(&self) -> Vec<picker::Item> {
+        self.comparable
+            .iter()
+            .map(|w| self.compare_item(w))
+            .collect()
+    }
+
+    pub(super) fn compare_item(&self, w: &WorkflowRow) -> picker::Item {
+        let same_id = self
+            .target_workflow()
+            .is_some_and(|mine| mine.workflow_id == w.workflow_id);
+        picker::Item {
+            label: if same_id {
+                format!("{}  run {}", w.workflow_id, short_run(&w.run_id))
+            } else {
+                w.workflow_id.clone()
+            },
+            note: format!(
+                "{}{}  {}",
+                if same_id { "same id  " } else { "" },
+                w.status.query_name(),
+                self.clock.stamp(w.start_time),
+            ),
+            keywords: w.run_id.clone(),
+            target: Target::Against(w.run_id.clone()),
+            ..workflow_item(w)
+        }
+    }
+
+    pub(super) fn jump_change(&mut self, forward: bool) {
+        if self.view.screen != Screen::Diff {
+            self.note = Some((
+                "differences are between two runs, <leader>d compares".into(),
+                Note::Warn,
+            ));
+            return;
+        }
+        let Some(diff) = self.view.diff.value() else {
+            return;
+        };
+        let found = if forward {
+            diff.next_change(self.view.cursor)
+        } else {
+            diff.prev_change(self.view.cursor)
+        };
+        match found {
+            Some(row) => self.set_cursor(row),
+            None => {
+                let way = if forward { "below" } else { "above" };
+                self.note = Some((format!("no difference {way}"), Note::Warn));
+            }
+        }
+    }
+
+    pub(super) fn toggle_only_changes(&mut self) {
+        if self.view.screen != Screen::Diff {
+            self.note = Some((
+                "this hides equal steps of a comparison, <leader>d starts one".into(),
+                Note::Warn,
+            ));
+            return;
+        }
+        let Some(diff) = self.view.diff.value_mut() else {
+            return;
+        };
+        let on = !self.view.diff_only_changes;
+        if on && diff.first_change().is_none() {
+            self.note = Some(("the two runs took the same steps".into(), Note::Info));
+            return;
+        }
+        self.view.diff_only_changes = on;
+        self.view.anchor = None;
+        self.view.cursor = diff.show_only_changes(on, self.view.cursor);
+        self.note = Some((
+            if on {
+                "only the steps that differ".into()
+            } else {
+                "every step".into()
+            },
+            Note::Info,
+        ));
     }
 
     pub(super) fn compare_with(&mut self, run_id: &str) {
@@ -171,7 +267,9 @@ impl App {
             return;
         };
         match result {
-            Ok(diff) => {
+            Ok(mut diff) => {
+                v.diff_only_changes &= diff.first_change().is_some();
+                diff.show_only_changes(v.diff_only_changes, 0);
                 let first = diff.first_change();
                 let last = diff.rows().len().saturating_sub(1);
                 let seek = std::mem::take(&mut v.diff_seek);
