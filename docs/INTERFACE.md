@@ -583,9 +583,12 @@ closed is refused with a message instead of polling for events that can never ar
 
 ### Comparing two runs
 
-`<leader>d` lists the completed runs of the same workflow type, or every run when this one
-completed itself. The one you pick goes on the left and the one you came from on the right,
-one row per step, with the cursor on the first step that differs.
+`<leader>d` lists the other runs of this workflow id first, which is where a reset, a
+continue-as-new or an earlier attempt is, then the completed runs of the same workflow type, or
+every run of it when this one completed itself. Typing an id that is not listed asks the
+server for it, as `<leader>ff` does, so any workflow can be compared. The one you pick goes on
+the left and the one you came from on the right. The first row is the workflow itself, for its
+input and result, then one row per step, with the cursor on the first step that differs.
 
 | Sign | Means | Colour |
 |---|---|---|
@@ -599,6 +602,28 @@ long and over a second more. The message of an error is shown and not compared, 
 carries an id. Steps are matched by name in order, then steps that swapped places within a few
 rows, as parallel ones do; timers are matched whatever their id. Workflow tasks and the signals
 a workflow received are left out.
+
+| Key | Action | |
+|---|---|---|
+| `]c` / `[c` | next / previous difference; a stretch of steps only one side ran is one stop | **live** |
+| `zd` | show only the steps that differ, or every step | **live** |
+
+The pane below compares the input and the result of the step under the cursor field by field,
+decoded first when they need the codec:
+
+```
+  input  19 the same
+  - consignee.postcode = "46001"
+  + consignee.postcode = "00000"
+    ids and times, different in every run: id
+```
+
+`-` is the left run in `err` and `+` the right one in `ok`, as in `git diff`; no outcome is
+drawn there to mix them up with. Two UUIDs, two timestamps, and values that differ only by their
+own run's workflow or run id are listed on the last line rather than as changes. What only one
+side carries is shown whole. Payloads do not make a step count as different: they carry what
+each run is about, so nearly every step would. `K` closes the pane, and it focuses, scrolls and
+resizes as it does on a history.
 
 The line above the rows says what differs under the cursor. `h` and `l` choose a side, `Enter`
 opens that step in that run's history and `<C-o>` comes back. `Y` yanks the row as JSON with

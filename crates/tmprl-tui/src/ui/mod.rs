@@ -179,13 +179,15 @@ fn pane_body(
     let [query, rest] =
         Layout::vertical([Constraint::Length(query_height), Constraint::Min(1)]).areas(area);
 
-    if screen == Screen::History && view.show_detail {
-        let [list, detail] =
-            if payload == PayloadPane::Right && rest.width >= MIN_SIDE_BY_SIDE_WIDTH {
-                Layout::horizontal([Constraint::Min(40), Constraint::Percentage(size)]).areas(rest)
-            } else {
-                Layout::vertical([Constraint::Min(3), Constraint::Percentage(size)]).areas(rest)
-            };
+    if view.has_detail() {
+        let beside = screen == Screen::History
+            && payload == PayloadPane::Right
+            && rest.width >= MIN_SIDE_BY_SIDE_WIDTH;
+        let [list, detail] = if beside {
+            Layout::horizontal([Constraint::Min(40), Constraint::Percentage(size)]).areas(rest)
+        } else {
+            Layout::vertical([Constraint::Min(3), Constraint::Percentage(size)]).areas(rest)
+        };
         PaneAreas {
             query,
             list,
@@ -255,6 +257,9 @@ fn render_pane(
         Screen::Diff => {
             diff::render_heading(frame, areas.query, view, theme);
             diff::render(frame, areas.list, view, app, theme);
+            if let Some(pane) = areas.detail {
+                return Some(detail::render(frame, pane, view, app, theme, focused));
+            }
         }
         Screen::History => {
             info::render(frame, areas.query, view, app, theme);

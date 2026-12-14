@@ -58,6 +58,7 @@ use tmprl_core::clock::{Clock, TimeFormat};
 use tmprl_core::complete::{self, Completion};
 use tmprl_core::dashboard::{Board, Drill, Heading, Item, Layout, Outcome, Source, SourceData};
 use tmprl_core::fault::Fault;
+use tmprl_core::fields::Compared;
 use tmprl_core::filter::{self, SearchAttribute};
 use tmprl_core::form::Form;
 use tmprl_core::history::{NormalizedEvent, group_events, merge_events};
@@ -427,6 +428,7 @@ pub struct App {
     links_command: Option<String>,
     linked: Vec<tmprl_core::links::Link>,
     comparable: Vec<WorkflowRow>,
+    compared: std::cell::RefCell<HashMap<u64, Arc<Compared>>>,
     pub jumps: Jumplist<Jump>,
     scan: Option<Scan>,
     pub search: Search,
@@ -549,6 +551,7 @@ impl App {
             links_command: None,
             linked: Vec::new(),
             comparable: Vec::new(),
+            compared: Default::default(),
             jumps: Jumplist::default(),
             scan: None,
             search: Search::default(),
@@ -1303,6 +1306,9 @@ impl App {
             Action::OpenParent => self.open_parent(),
             Action::ToggleInfo => self.toggle_info(),
             Action::Compare => self.compare(),
+            Action::NextChange => self.jump_change(true),
+            Action::PrevChange => self.jump_change(false),
+            Action::OnlyChanges => self.toggle_only_changes(),
 
             Action::CancelWorkflow => self.confirm_mutation(MutationKind::Cancel),
             Action::TerminateWorkflow => self.confirm_mutation(MutationKind::Terminate),
@@ -1330,7 +1336,7 @@ impl App {
             Action::NextTab => self.switch_tab(true),
             Action::PrevTab => self.switch_tab(false),
             Action::ToggleDetail => {
-                if self.view.screen == Screen::History {
+                if matches!(self.view.screen, Screen::History | Screen::Diff) {
                     self.view.show_detail = !self.view.show_detail;
                     self.view.detail_scroll = 0;
                     self.view.detail_focus = false;

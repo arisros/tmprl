@@ -76,8 +76,8 @@ fn the_picked_run_is_on_the_left_and_the_cursor_on_the_first_difference() {
     assert_eq!(app.view.against.as_ref().unwrap().run_id, "r9");
     assert_eq!(app.view.viewing.as_ref().unwrap().run_id, "r1");
     diffed(&mut app);
-    assert_eq!(app.row_count(), 2);
-    assert_eq!(app.view.cursor, 0, "Charge finished on one side only");
+    assert_eq!(app.row_count(), 3, "the workflow, then its steps");
+    assert_eq!(app.view.cursor, 1, "Charge finished on one side only");
 }
 
 #[test]
@@ -145,7 +145,7 @@ fn enter_opens_the_step_on_the_chosen_side_and_back_keeps_the_diff() {
     app.run("nav.jump-back", None);
     assert_eq!(app.view.screen, Screen::Diff);
     assert!(app.view.diff.value().is_some(), "not read again");
-    assert_eq!(app.view.cursor, 1);
+    assert_eq!(app.view.cursor, 2);
 }
 
 #[test]
@@ -171,6 +171,152 @@ fn a_step_past_the_first_page_is_still_found() {
     });
     assert_eq!(app.field_under_cursor(), "Ship");
     assert_eq!(app.view.seek_event, None);
+}
+
+#[test]
+fn runs_of_the_same_id_are_told_apart_and_offered_once() {
+    let mut app = app();
+    loaded(&mut app, vec![wf("default", "r1", 100)], vec![]);
+    let earlier = WorkflowRow {
+        workflow_id: "order-r1".into(),
+        ..wf("default", "r0", 10)
+    };
+    offered(&mut app, vec![earlier.clone(), other(), earlier]);
+    assert_eq!(picker_labels(&app), ["order-r1  run r0", "order-r9"]);
+    let notes: Vec<bool> = app
+        .picker
+        .as_ref()
+        .unwrap()
+        .rows()
+        .map(|(i, _)| i.note.starts_with("same id"))
+        .collect();
+    assert_eq!(notes, [true, false]);
+}
+
+#[test]
+fn a_run_found_by_id_can_be_compared_too() {
+    let mut app = app();
+    loaded(&mut app, vec![wf("default", "r1", 100)], vec![]);
+    offered(&mut app, vec![other()]);
+    type_into_picker(&mut app, "order-r77");
+    assert!(app.picker_wants_server());
+    app.handle(Msg::PickerFound {
+        search: app.picker_search,
+        result: Ok(vec![wf("default", "r1", 100), wf("default", "r77", 5)]),
+    });
+    assert_eq!(picker_labels(&app), ["order-r77"], "never itself");
+    app.handle(Msg::Key(Chord::plain(Key::Enter)));
+    assert_eq!(app.view.screen, Screen::Diff);
+    assert_eq!(app.view.against.as_ref().unwrap().run_id, "r77");
+}
+
+#[test]
+fn the_change_keys_walk_the_differences_and_stop_at_the_ends() {
+    let mut app = comparing();
+    diffed(&mut app);
+    app.run("diff.next-change", None);
+    assert_eq!(app.view.cursor, 2);
+    app.run("diff.next-change", None);
+    assert_eq!(app.view.cursor, 2);
+    assert!(app.note.as_ref().unwrap().0.contains("no difference below"));
+    app.run("diff.prev-change", None);
+    assert_eq!(app.view.cursor, 1);
+}
+
+#[test]
+fn the_diff_keys_say_so_on_another_screen() {
+    let mut app = viewing_history();
+    for id in ["diff.next-change", "diff.only-changes"] {
+        app.run(id, None);
+        assert!(app.note.as_ref().unwrap().0.contains("<leader>d"), "{id}");
+    }
+}
+
+#[test]
+fn hiding_equal_steps_survives_a_refresh() {
+    let reply = |app: &mut App| {
+        let mut left = history_events();
+        left[5].outcome = tmprl_core::history::Outcome::Failed;
+        let msg = Msg::Diffed {
+            view: app.tabs.current().focused(),
+            generation: app.view.generation,
+            result: Ok(Box::new(Diff::new(
+                Side::new(&left),
+                Side::new(&history_events()),
+            ))),
+        };
+        app.handle(msg);
+    };
+    let mut app = comparing();
+    reply(&mut app);
+    assert_eq!(app.row_count(), 3);
+    app.run("diff.only-changes", None);
+    assert_eq!(app.row_count(), 2);
+    app.run("app.refresh", None);
+    reply(&mut app);
+    assert_eq!(app.row_count(), 2);
+    app.run("diff.only-changes", None);
+    assert_eq!(app.row_count(), 3);
+}
+
+#[test]
+fn equal_runs_have_nothing_to_hide_the_rest_of() {
+    let mut app = comparing();
+    let msg = Msg::Diffed {
+        view: app.tabs.current().focused(),
+        generation: app.view.generation,
+        result: Ok(Box::new(Diff::new(
+            Side::new(&history_events()),
+            Side::new(&history_events()),
+        ))),
+    };
+    app.handle(msg);
+    app.run("diff.only-changes", None);
+    assert_eq!(app.row_count(), 3, "not an empty screen");
+}
+
+#[tokio::test]
+async fn both_sides_payloads_are_decoded_under_the_cursor_and_kept() {
+    let locked = |byte: u8| {
+        let mut events = history_events();
+        events[3].payloads.push((
+            "input".into(),
+            Payload::new("binary/encrypted", vec![byte; 8]),
+        ));
+        Side::new(&events)
+    };
+    let reply = |app: &mut App| {
+        let msg = Msg::Diffed {
+            view: app.tabs.current().focused(),
+            generation: app.view.generation,
+            result: Ok(Box::new(Diff::new(locked(1), locked(2)))),
+        };
+        app.handle(msg);
+    };
+    let mut app = comparing();
+    app.view.show_detail = true;
+    app.codec = Some(Arc::new(Codec::new("http://127.0.0.1:1", None)));
+    reply(&mut app);
+    assert!(app.decoding.is_empty(), "the workflow carries nothing");
+    app.run("motion.down", None);
+    assert_eq!(app.decoding.len(), 2, "one for each side");
+
+    let keys: Vec<u64> = app.decoding.iter().copied().collect();
+    let plain = Payload::new("json/plain", b"1".to_vec());
+    app.handle(Msg::Decoded(Ok(keys
+        .into_iter()
+        .map(|k| (k, plain.clone()))
+        .collect())));
+    let decoded = |app: &App| {
+        let diff = app.view.diff.value().unwrap();
+        let row = diff.rows()[1];
+        [diff.left_payloads(&row), diff.right_payloads(&row)].map(|p| p[0].1.clone())
+    };
+    assert_eq!(decoded(&app), [plain.clone(), plain.clone()]);
+
+    app.run("app.refresh", None);
+    reply(&mut app);
+    assert_eq!(decoded(&app), [plain.clone(), plain]);
 }
 
 #[test]

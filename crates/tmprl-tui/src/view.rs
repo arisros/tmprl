@@ -97,6 +97,7 @@ pub struct View {
     pub diff_read: usize,
     pub diff_seek: bool,
     pub diff_on_left: bool,
+    pub diff_only_changes: bool,
     pub diff_task: Option<tokio::task::JoinHandle<()>>,
     pub seek_event: Option<i64>,
     pub following: bool,
@@ -165,6 +166,7 @@ impl View {
             diff_read: 0,
             diff_seek: false,
             diff_on_left: false,
+            diff_only_changes: false,
             diff_task: None,
             seek_event: None,
             following: false,
@@ -293,6 +295,10 @@ impl View {
         self.dashboard
             .iter()
             .flat_map(|b| (0..b.panel_count()).flat_map(move |p| b.items(p)))
+    }
+
+    pub fn has_detail(&self) -> bool {
+        self.show_detail && matches!(self.screen, Screen::History | Screen::Diff)
     }
 
     pub fn search_labels(&self) -> Vec<String> {
