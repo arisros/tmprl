@@ -224,6 +224,9 @@ pub fn default_keymap() -> Keymap {
         bind(mode, "zg", "history.gaps");
         bind(mode, "]f", "history.next-failure");
         bind(mode, "[f", "history.prev-failure");
+        bind(mode, "]c", "diff.next-change");
+        bind(mode, "[c", "diff.prev-change");
+        bind(mode, "zd", "diff.only-changes");
         bind(mode, "F", "history.follow");
         bind(mode, "K", "history.detail");
         bind(mode, "<C-e>", "history.detail-down");

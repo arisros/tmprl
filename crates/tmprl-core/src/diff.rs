@@ -7,6 +7,7 @@ const MAX_TABLE: usize = 16_000_000;
 const LOOKAHEAD: usize = 64;
 const SWAPPED_WITHIN: usize = 10;
 const SLOWER_BY_MS: i64 = 1_000;
+const RUN_TAIL: usize = 6;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Verdict {
@@ -54,13 +55,58 @@ impl Side {
 pub struct Diff {
     pub left: Side,
     pub right: Side,
+    all: Vec<Row>,
     rows: Vec<Row>,
 }
 
 impl Diff {
     pub fn new(left: Side, right: Side) -> Self {
-        let rows = align(&left.steps, &right.steps);
-        Self { left, right, rows }
+        let all = align(&left.steps, &right.steps);
+        Self {
+            left,
+            right,
+            rows: all.clone(),
+            all,
+        }
+    }
+
+    pub fn only_changes(&self) -> bool {
+        self.rows.len() < self.all.len()
+    }
+
+    pub fn show_only_changes(&mut self, on: bool, cursor: usize) -> usize {
+        let at = self.rows.get(cursor).copied();
+        self.rows = self
+            .all
+            .iter()
+            .filter(|r| !on || r.verdict != Verdict::Same)
+            .copied()
+            .collect();
+        let Some(from) = at.and_then(|row| self.all.iter().position(|r| *r == row)) else {
+            return 0;
+        };
+        self.all[from..]
+            .iter()
+            .find_map(|row| self.rows.iter().position(|r| r == row))
+            .unwrap_or(self.rows.len().saturating_sub(1))
+    }
+
+    fn starts_a_change(&self, at: usize) -> bool {
+        match self.rows[at].verdict {
+            Verdict::Same => false,
+            Verdict::Changed => true,
+            one_sided => at == 0 || self.rows[at - 1].verdict != one_sided,
+        }
+    }
+
+    pub fn next_change(&self, from: usize) -> Option<usize> {
+        (from + 1..self.rows.len()).find(|&i| self.starts_a_change(i))
+    }
+
+    pub fn prev_change(&self, from: usize) -> Option<usize> {
+        (0..from.min(self.rows.len()))
+            .rev()
+            .find(|&i| self.starts_a_change(i))
     }
 
     pub fn rows(&self) -> &[Row] {
@@ -81,7 +127,7 @@ impl Diff {
 
     pub fn counts(&self) -> Counts {
         let mut c = Counts::default();
-        for row in &self.rows {
+        for row in &self.all {
             match row.verdict {
                 Verdict::Same => c.same += 1,
                 Verdict::Changed => c.changed += 1,
@@ -99,6 +145,16 @@ impl Diff {
             (None, Some(_)) => vec!["only on the right".into()],
             (None, None) => Vec::new(),
         }
+    }
+}
+
+pub fn short_run(run_id: &str) -> String {
+    let skip = run_id.chars().count().saturating_sub(RUN_TAIL);
+    let tail: String = run_id.chars().skip(skip).collect();
+    if skip == 0 {
+        tail
+    } else {
+        format!("…{tail}")
     }
 }
 
@@ -346,6 +402,33 @@ mod tests {
     }
 
     #[test]
+    fn a_stretch_on_one_side_is_one_stop() {
+        let d = Diff::new(
+            run(&["a", "b", "c", "d", "e"]),
+            run(&["a", "d", "x", "y", "e"]),
+        );
+        assert_eq!(shown(&d), ["=a", "<b", "<c", "=d", ">x", ">y", "=e"]);
+        assert_eq!(d.next_change(0), Some(1));
+        assert_eq!(d.next_change(1), Some(4), "not c, the same stretch");
+        assert_eq!(d.next_change(4), None);
+        assert_eq!(d.prev_change(6), Some(4));
+        assert_eq!(d.prev_change(5), Some(4), "back to where it starts");
+        assert_eq!(d.prev_change(1), None);
+    }
+
+    #[test]
+    fn equal_steps_can_be_hidden_and_the_cursor_stays_near() {
+        let mut d = Diff::new(run(&["a", "b", "c", "d"]), run(&["a", "c", "d"]));
+        assert_eq!(d.show_only_changes(true, 0), 0, "the change after a");
+        assert_eq!(shown(&d), ["<b"]);
+        assert!(d.only_changes());
+        assert_eq!(d.counts().same, 3, "still counted");
+        assert_eq!(d.show_only_changes(false, 0), 1, "b, where it was");
+        assert_eq!(d.rows().len(), 4);
+        assert_eq!(d.show_only_changes(true, 3), 0, "nothing after d");
+    }
+
+    #[test]
     fn parallel_steps_in_another_order_are_the_same_steps() {
         let d = Diff::new(
             run(&["a", "x", "y", "z", "b"]),
@@ -412,6 +495,17 @@ mod tests {
         let d = Diff::new(timer(10, "135"), timer(30, "141"));
         assert_eq!(d.rows().len(), 1);
         assert_eq!(d.rows()[0].verdict, Verdict::Same);
+    }
+
+    #[test]
+    fn a_run_id_is_shortened_to_the_end_that_differs() {
+        let (a, b) = (
+            "01a27277-1ec7-7e92-b1dd-6594fd7cb22d",
+            "01a27277-1d9f-7831-8de2-9509895e23ce",
+        );
+        assert_eq!(short_run(a), "…7cb22d");
+        assert_eq!(short_run(b), "…5e23ce");
+        assert_eq!(short_run("r1"), "r1");
     }
 
     #[test]

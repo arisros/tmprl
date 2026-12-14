@@ -174,6 +174,108 @@ fn a_step_past_the_first_page_is_still_found() {
 }
 
 #[test]
+fn runs_of_the_same_id_are_told_apart_and_offered_once() {
+    let mut app = app();
+    loaded(&mut app, vec![wf("default", "r1", 100)], vec![]);
+    let earlier = WorkflowRow {
+        workflow_id: "order-r1".into(),
+        ..wf("default", "r0", 10)
+    };
+    offered(&mut app, vec![earlier.clone(), other(), earlier]);
+    assert_eq!(picker_labels(&app), ["order-r1  run r0", "order-r9"]);
+    let notes: Vec<bool> = app
+        .picker
+        .as_ref()
+        .unwrap()
+        .rows()
+        .map(|(i, _)| i.note.starts_with("same id"))
+        .collect();
+    assert_eq!(notes, [true, false]);
+}
+
+#[test]
+fn a_run_found_by_id_can_be_compared_too() {
+    let mut app = app();
+    loaded(&mut app, vec![wf("default", "r1", 100)], vec![]);
+    offered(&mut app, vec![other()]);
+    type_into_picker(&mut app, "order-r77");
+    assert!(app.picker_wants_server());
+    app.handle(Msg::PickerFound {
+        search: app.picker_search,
+        result: Ok(vec![wf("default", "r1", 100), wf("default", "r77", 5)]),
+    });
+    assert_eq!(picker_labels(&app), ["order-r77"], "never itself");
+    app.handle(Msg::Key(Chord::plain(Key::Enter)));
+    assert_eq!(app.view.screen, Screen::Diff);
+    assert_eq!(app.view.against.as_ref().unwrap().run_id, "r77");
+}
+
+#[test]
+fn the_change_keys_walk_the_differences_and_stop_at_the_ends() {
+    let mut app = comparing();
+    diffed(&mut app);
+    app.run("diff.next-change", None);
+    assert_eq!(app.view.cursor, 1);
+    app.run("diff.next-change", None);
+    assert_eq!(app.view.cursor, 1);
+    assert!(app.note.as_ref().unwrap().0.contains("no difference below"));
+    app.run("diff.prev-change", None);
+    assert_eq!(app.view.cursor, 0);
+}
+
+#[test]
+fn the_diff_keys_say_so_on_another_screen() {
+    let mut app = viewing_history();
+    for id in ["diff.next-change", "diff.only-changes"] {
+        app.run(id, None);
+        assert!(app.note.as_ref().unwrap().0.contains("<leader>d"), "{id}");
+    }
+}
+
+#[test]
+fn hiding_equal_steps_survives_a_refresh() {
+    let reply = |app: &mut App| {
+        let mut left = history_events();
+        left[5].outcome = tmprl_core::history::Outcome::Failed;
+        let msg = Msg::Diffed {
+            view: app.tabs.current().focused(),
+            generation: app.view.generation,
+            result: Ok(Box::new(Diff::new(
+                Side::new(&left),
+                Side::new(&history_events()),
+            ))),
+        };
+        app.handle(msg);
+    };
+    let mut app = comparing();
+    reply(&mut app);
+    assert_eq!(app.row_count(), 2);
+    app.run("diff.only-changes", None);
+    assert_eq!(app.row_count(), 1);
+    app.run("app.refresh", None);
+    reply(&mut app);
+    assert_eq!(app.row_count(), 1);
+    app.run("diff.only-changes", None);
+    assert_eq!(app.row_count(), 2);
+}
+
+#[test]
+fn equal_runs_have_nothing_to_hide_the_rest_of() {
+    let mut app = comparing();
+    let msg = Msg::Diffed {
+        view: app.tabs.current().focused(),
+        generation: app.view.generation,
+        result: Ok(Box::new(Diff::new(
+            Side::new(&history_events()),
+            Side::new(&history_events()),
+        ))),
+    };
+    app.handle(msg);
+    app.run("diff.only-changes", None);
+    assert_eq!(app.row_count(), 2, "not an empty screen");
+}
+
+#[test]
 fn a_row_is_yanked_with_both_sides() {
     let mut app = comparing();
     diffed(&mut app);

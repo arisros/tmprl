@@ -1303,6 +1303,9 @@ impl App {
             Action::OpenParent => self.open_parent(),
             Action::ToggleInfo => self.toggle_info(),
             Action::Compare => self.compare(),
+            Action::NextChange => self.jump_change(true),
+            Action::PrevChange => self.jump_change(false),
+            Action::OnlyChanges => self.toggle_only_changes(),
 
             Action::CancelWorkflow => self.confirm_mutation(MutationKind::Cancel),
             Action::TerminateWorkflow => self.confirm_mutation(MutationKind::Terminate),

@@ -84,6 +84,9 @@ pub enum Action {
     OpenParent,
     ToggleInfo,
     Compare,
+    NextChange,
+    PrevChange,
+    OnlyChanges,
 
     SplitRight,
     SplitDown,
@@ -219,6 +222,9 @@ impl Registry {
             "history.info",       "History",     "Show or hide the workflow info card" => ToggleInfo;
 
             "workflow.diff",      "History",     "Compare with another run"  => Compare;
+            "diff.next-change",   "History",     "Jump to the next difference" => NextChange;
+            "diff.prev-change",   "History",     "Jump to the previous difference" => PrevChange;
+            "diff.only-changes",  "History",     "Show only the steps that differ" => OnlyChanges;
 
             "window.split-right", "Windows",    "Split side by side"        => SplitRight;
             "window.split-down",  "Windows",     "Split above and below"     => SplitDown;
