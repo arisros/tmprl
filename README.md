@@ -306,8 +306,8 @@ flowchart LR
 | Crate | Tests | |
 |---|---|---|
 | `tmprl-client` | 102 | all network IO |
-| `tmprl-core` | 566 | no terminal, no server |
-| `tmprl-tui` | 639 | ratatui |
+| `tmprl-core` | 575 | no terminal, no server |
+| `tmprl-tui` | 644 | ratatui |
 | `tmprl-ui` | 47 | window tree |
 
 ```sh
@@ -328,12 +328,13 @@ TMPRL_REQUIRE_SERVER=1 cargo test  # what CI runs
 - [x] a header that says where you are, a workflow bar, and an info card: timeouts, lineage, pending work, memo, search attributes
 - [x] `gf` to the code behind an event and the places it passed through, who runs a workflow on the info card, payloads coloured like `jq -C`, a splash while connecting
 - [x] a history that opens on the timeline with its card and payloads, a preview beside the workflow list, `gl` across links Temporal does not record, and one dialog for every mutation, reset's reapply choices included
+- [x] two runs compared step by step, with the payloads of a step compared field by field
 
 | Next | |
 |---|---|
 | 0.6 | help that knows the screen, saving the query bar as a view, run chains, signal and update payloads, a task queue view, build ids on pollers, batch over a query |
 | 0.7 | export, a history opened from a file, headless `--exec` with JSON output |
-| 0.8 | quickfix, marks, payloads in the diff, macros |
+| 0.8 | quickfix, marks, macros |
 
 [docs/ROADMAP.md](docs/ROADMAP.md) has each item, and what is not planned and why. Nexus
 operations already appear inside a history, and the palette is set in `theme.toml`.

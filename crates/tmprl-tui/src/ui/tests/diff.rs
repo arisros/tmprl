@@ -137,6 +137,81 @@ fn hidden_steps_are_still_counted() {
     assert!(!out.contains("validate"), "{out}");
 }
 
+fn carrying(left: &str, right: &str, encoding: &str) -> App {
+    use tmprl_core::payload::Payload;
+    let side = |body: &str| {
+        let mut events = step(1, "validate", Outcome::Completed, 120);
+        events[0].payloads.push((
+            "input".into(),
+            Payload::new(encoding, body.as_bytes().to_vec()),
+        ));
+        Side::new(&events)
+    };
+    let mut app = diffing();
+    app.view.show_detail = true;
+    app.view.diff = Loadable::loaded(Diff::new(side(left), side(right)));
+    app.view.cursor = 0;
+    app
+}
+
+#[test]
+fn the_fields_that_differ_are_listed_under_the_steps() {
+    let mut app = carrying(
+        r#"{"id":"ok-1","code":"46001","lane":"BE"}"#,
+        r#"{"id":"bad-1","code":"00000","lane":"BE"}"#,
+        "json/plain",
+    );
+    let out = draw(&mut app, 120, 24);
+    assert!(out.contains("input  1 the same"), "{out}");
+    let at = |needle: &str| {
+        out.lines()
+            .position(|l| l.contains(needle))
+            .unwrap_or_else(|| panic!("no {needle}:\n{out}"))
+    };
+    assert_eq!(
+        at(r#"- code = "46001""#) + 1,
+        at(r#"+ code = "00000""#),
+        "{out}"
+    );
+    assert!(out.contains("different in every run: id"), "{out}");
+    assert!(!out.contains("lane"), "{out}");
+
+    app.run("history.detail", None);
+    assert!(!draw(&mut app, 120, 24).contains("46001"));
+}
+
+#[test]
+fn equal_payloads_say_so() {
+    let out = draw(&mut carrying("[1,2]", "[1,2]", "json/plain"), 120, 24);
+    assert!(out.contains("input  no difference · 2 the same"), "{out}");
+}
+
+#[test]
+fn payloads_still_encrypted_are_shown_locked_for_each_side() {
+    let out = draw(&mut carrying("a", "b", "binary/encrypted"), 120, 24);
+    assert!(out.contains("input on the left"), "{out}");
+    assert!(out.contains("input on the right"), "{out}");
+    assert_eq!(out.matches("🔒").count(), 2, "{out}");
+}
+
+#[test]
+fn a_payload_on_one_side_is_shown_whole() {
+    use tmprl_core::payload::Payload;
+    let mut app = diffing();
+    app.view.show_detail = true;
+    let mut events = step(1, "validate", Outcome::Completed, 120);
+    events[1].payloads.push((
+        "result".into(),
+        Payload::new("json/plain", br#"{"valid":true}"#.to_vec()),
+    ));
+    let bare = step(1, "validate", Outcome::Failed, 120);
+    app.view.diff = Loadable::loaded(Diff::new(Side::new(&events), Side::new(&bare)));
+    app.view.cursor = 0;
+    let out = draw(&mut app, 120, 24);
+    assert!(out.contains("result, only on the left"), "{out}");
+    assert!(out.contains(r#""valid": true"#), "{out}");
+}
+
 #[test]
 fn reading_says_how_far_it_is() {
     let mut app = diffing();

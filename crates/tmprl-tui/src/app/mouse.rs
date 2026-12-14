@@ -65,9 +65,7 @@ impl App {
             self.view.detail_focus = false;
             self.focus_pane(window.view);
         }
-        let on_payload = self.view.show_detail
-            && self.view.screen == Screen::History
-            && holds(self.view.detail_area, column, row);
+        let on_payload = self.view.has_detail() && holds(self.view.detail_area, column, row);
 
         match mouse {
             Mouse::Click { .. } => {

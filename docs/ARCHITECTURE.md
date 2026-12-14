@@ -64,8 +64,8 @@ project testable:
 | Crate | Status | How it is tested | Tests |
 |---|---|---|---|
 | `tmprl-client` | built | Integration tests against `temporal server start-dev`, and the codec client against a real socket | 102 |
-| `tmprl-core` | built | Plain unit tests. No server, no terminal, no async runtime. | 566 |
-| `tmprl-tui` | built | Rendered into ratatui's `TestBackend` and asserted on | 639 |
+| `tmprl-core` | built | Plain unit tests. No server, no terminal, no async runtime. | 575 |
+| `tmprl-tui` | built | Rendered into ratatui's `TestBackend` and asserted on | 644 |
 | `tmprl-ui` | built | Plain unit tests over the layout tree | 47 |
 
 That `tmprl-core` carries the most tests while needing the least to run them is the
@@ -115,6 +115,7 @@ Every file opens with a `//!` line saying what it is; this is those lines, gathe
 | `info.rs` | a workflow's own state from `DescribeWorkflowExecution`, laid out as the info card |
 | `timeline.rs` | the time axis behind the timeline view, idle gaps folded |
 | `diff.rs` | two histories side by side: which steps match, and how the matched ones differ |
+| `fields.rs` | two payloads compared field by field, ids and times that differ in every run set apart |
 | `workflow.rs` | the workflow list: rows, paging, ordering, counts |
 | `query.rs`, `search.rs` | visibility query strings; `/` over what is on screen |
 | `filter.rs`, `complete.rs` | the clauses a filter is built from, and completing the one being typed |
@@ -560,8 +561,8 @@ in their fingers.
 **Diff is a screen, not two splits.** The first design compared two runs in a vertical split
 with linked scrolling. Two panes would have had to agree on a cursor, folds, the timeline and
 blank rows for the steps one side lacks, each with a card and a payload pane taking its width.
-One pane with two columns has one cursor and rows that always line up; the price is that `gf`
-and the payloads are one `Enter` away, in the history of either run.
+One pane with two columns has one cursor and rows that always line up; the price is that `gf`,
+`!` and the payload yanks are one `Enter` away, in the history of either run.
 
 ### Wiring it in
 

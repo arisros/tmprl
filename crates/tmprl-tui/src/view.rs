@@ -297,6 +297,10 @@ impl View {
             .flat_map(|b| (0..b.panel_count()).flat_map(move |p| b.items(p)))
     }
 
+    pub fn has_detail(&self) -> bool {
+        self.show_detail && matches!(self.screen, Screen::History | Screen::Diff)
+    }
+
     pub fn search_labels(&self) -> Vec<String> {
         let mut labels = self.row_labels();
         if self.screen == Screen::History {

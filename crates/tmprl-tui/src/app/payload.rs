@@ -42,6 +42,9 @@ impl App {
     }
 
     pub(super) fn maybe_decode(&mut self) {
+        if self.view.screen == Screen::Diff && self.view.show_detail && self.codec.is_some() {
+            return self.decode_compared();
+        }
         if self.view.screen != Screen::History || !(self.view.show_detail || self.view.show_info) {
             return;
         }
@@ -58,14 +61,26 @@ impl App {
         {
             candidates.extend(info.payloads().cloned());
         }
+        self.decode_missing(self.viewed_namespace(), candidates);
+    }
+
+    pub(super) fn decode_missing(&mut self, namespace: String, candidates: Vec<Payload>) {
         let wanted: Vec<Payload> = candidates
             .into_iter()
             .filter(|p| p.needs_codec() && !self.decoded.contains_key(&Self::payload_key(p)))
             .collect();
-        self.spawn_decode(wanted);
+        self.spawn_decode(namespace, wanted);
     }
 
-    fn spawn_decode(&mut self, wanted: Vec<Payload>) {
+    fn viewed_namespace(&self) -> String {
+        self.view
+            .viewing
+            .as_ref()
+            .map(|w| w.namespace.clone())
+            .unwrap_or_default()
+    }
+
+    fn spawn_decode(&mut self, namespace: String, wanted: Vec<Payload>) {
         let Some(codec) = self.codec.clone() else {
             return;
         };
@@ -80,12 +95,6 @@ impl App {
             self.decoding.insert(Self::payload_key(p));
         }
         let keys: Vec<u64> = wanted.iter().map(Self::payload_key).collect();
-        let namespace = self
-            .view
-            .viewing
-            .as_ref()
-            .map(|w| w.namespace.clone())
-            .unwrap_or_default();
         let tx = self.tx.clone();
 
         tokio::spawn(async move {
@@ -325,7 +334,7 @@ impl App {
         let subject = group.subject.clone();
         let owed = self.owed_decodes(&payloads);
         if !owed.is_empty() {
-            self.spawn_decode(owed);
+            self.spawn_decode(self.viewed_namespace(), owed);
             self.source_wait = Some(SourceWait {
                 subject,
                 asking: None,
@@ -665,6 +674,13 @@ fn apply_decoded_to(decoded: &HashMap<u64, Payload>, view: &mut View) {
     }
     if let Some(info) = view.info.value_mut() {
         for p in info.payloads_mut() {
+            if let Some(plain) = decoded.get(&App::payload_key(p)) {
+                *p = plain.clone();
+            }
+        }
+    }
+    if let Some(diff) = view.diff.value_mut() {
+        for p in diff.payloads_mut().filter(|p| p.needs_codec()) {
             if let Some(plain) = decoded.get(&App::payload_key(p)) {
                 *p = plain.clone();
             }

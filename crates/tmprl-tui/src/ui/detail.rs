@@ -10,7 +10,7 @@ use tmprl_core::outline::{Outline, Row};
 use tmprl_core::payload::{Payload, Rendered};
 use tmprl_core::pending::{self, PendingActivity};
 
-use crate::app::{App, DecodeState};
+use crate::app::{App, DecodeState, Screen};
 use crate::theme::Theme;
 use crate::view::View;
 
@@ -26,17 +26,20 @@ pub fn render(
         return (0, 0);
     }
     let focused = window_focused && view.detail_focus;
-    if let Some(piped) = view.piped.clone() {
-        let max = render_piped(frame, area, view, &piped, t, focused);
-        return (max, view.detail_scroll.min(max));
-    }
-
-    let Some(outline) = view.history.value() else {
-        return (0, 0);
-    };
-    let (label, lines) = match &view.queried {
-        Some(answer) => ("query", payload_lines(answer, app, t)),
-        None => ("payloads", cursor_lines(outline, view, app, t)),
+    let (label, lines) = if view.screen == Screen::Diff {
+        ("payloads", super::diff::payload_lines(view, app, t))
+    } else {
+        if let Some(piped) = view.piped.clone() {
+            let max = render_piped(frame, area, view, &piped, t, focused);
+            return (max, view.detail_scroll.min(max));
+        }
+        let Some(outline) = view.history.value() else {
+            return (0, 0);
+        };
+        match &view.queried {
+            Some(answer) => ("query", payload_lines(answer, app, t)),
+            None => ("payloads", cursor_lines(outline, view, app, t)),
+        }
     };
 
     let lines = if lines.is_empty() {
@@ -290,7 +293,11 @@ fn event_lines<'a>(e: &'a NormalizedEvent, app: &App, t: &Theme) -> Vec<Line<'a>
     lines
 }
 
-fn payload_lines<'a>(payloads: &[(String, Payload)], app: &App, t: &Theme) -> Vec<Line<'a>> {
+pub(super) fn payload_lines<'a>(
+    payloads: &[(String, Payload)],
+    app: &App,
+    t: &Theme,
+) -> Vec<Line<'a>> {
     let mut lines = Vec::new();
     for (label, p) in payloads {
         lines.push(Line::from(Span::styled(

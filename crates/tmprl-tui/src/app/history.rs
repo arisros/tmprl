@@ -34,7 +34,7 @@ impl App {
     }
 
     pub(super) fn detail_focused(&self) -> bool {
-        self.view.detail_focus && self.view.show_detail && self.view.screen == Screen::History
+        self.view.detail_focus && self.view.has_detail()
     }
 
     pub(super) fn scroll_detail(&mut self, delta: isize) {

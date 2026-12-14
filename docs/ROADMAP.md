@@ -79,7 +79,7 @@ moved to the top of 0.6.
 
 | Item | Today | Effort |
 |---|---|---|
-| Diff | `<leader>d` compares two runs step by step in two columns: what ran on one side only, and where outcome, attempts, error or time differ. `]c` and `[c` step between differences, `zd` hides the rest, and the picker offers other runs of the same id first. Still wanted: the payloads of a step compared | L |
+| ✓ Diff | Done: `<leader>d` compares two runs step by step in two columns: what ran on one side only, and where outcome, attempts, error or time differ, with the input and result under the cursor compared field by field. `]c` and `[c` step between differences, `zd` hides the rest, and the picker offers other runs of the same id first. Still wanted: the signals a workflow received, as steps | L |
 | A cursor inside a payload | Folding, yanking a path or a sub-value. Today the pane scrolls and wraps, and nothing more | L |
 | Quickfix | A visible, editable list of workflows to step through with `]q` and `[q`, and to batch over | M |
 | Marks | The jumplist exists, marks do not | S |
