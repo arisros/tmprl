@@ -108,3 +108,29 @@ jobs:
           files: lcov.info
           token: ${{ secrets.CODECOV_TOKEN }}
           fail_ci_if_error: false
+
+  test-flux:
+    name: tests (live server, fluxd)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Start server
+        uses: flux-systems-dev/flux@main
+
+      - name: Seed workflows
+        run: |
+          for i in 1 2 3; do
+            curl -fsS -X POST http://127.0.0.1:9090/api/v1/ui/actions/start \
+              -H 'content-type: application/json' \
+              -d "{\"workflow_type\":\"CiWorkflow\",\"task_queue\":\"ci\",\"workflow_id\":\"ci-$i\"}" >/dev/null
+          done
+
+      - name: Test
+        env:
+          TEMPORAL_ADDRESS: 127.0.0.1:7233
+          TMPRL_REQUIRE_SERVER: "1"
+        run: cargo test -p tmprl-client --test live
