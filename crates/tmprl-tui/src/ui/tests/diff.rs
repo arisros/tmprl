@@ -107,6 +107,37 @@ fn a_narrow_terminal_still_shows_both_columns() {
 }
 
 #[test]
+fn two_runs_of_one_id_are_named_by_run() {
+    let mut app = diffing();
+    for (row, run) in [
+        (&mut app.view.against, "aaaa-111111"),
+        (&mut app.view.viewing, "aaaa-222222"),
+    ] {
+        let w = row.as_mut().unwrap();
+        w.workflow_id = "order-7".into();
+        w.run_id = run.into();
+    }
+    let out = draw(&mut app, 120, 16);
+    let heading = out.lines().nth(1).unwrap();
+    assert!(heading.contains("order-7 …111111"), "{out}");
+    assert!(heading.contains("order-7 …222222"), "{out}");
+}
+
+#[test]
+fn hidden_steps_are_still_counted() {
+    let mut app = diffing();
+    app.view
+        .diff
+        .value_mut()
+        .unwrap()
+        .show_only_changes(true, 1);
+    app.view.cursor = 0;
+    let out = draw(&mut app, 120, 16);
+    assert!(out.contains("1 the same, hidden (zd)"), "{out}");
+    assert!(!out.contains("validate"), "{out}");
+}
+
+#[test]
 fn reading_says_how_far_it_is() {
     let mut app = diffing();
     app.view.diff = Loadable::Loading;

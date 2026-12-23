@@ -15,14 +15,7 @@ impl App {
             picker::Kind::Queries => self.query_items(),
             picker::Kind::Source => self.hop_items(),
             picker::Kind::Links => self.link_items(),
-            picker::Kind::Compare => self
-                .comparable
-                .iter()
-                .map(|w| picker::Item {
-                    target: Target::Against(w.run_id.clone()),
-                    ..workflow_item(w)
-                })
-                .collect(),
+            picker::Kind::Compare => self.compare_items(),
         };
         if items.is_empty() {
             self.note = Some((
@@ -239,7 +232,7 @@ impl App {
         let Some(p) = self.picker.as_ref() else {
             return false;
         };
-        p.kind == picker::Kind::Workflows
+        matches!(p.kind, picker::Kind::Workflows | picker::Kind::Compare)
             && p.is_empty()
             && p.prompt.trim().chars().count() >= PICKER_SEARCH_MIN
     }
@@ -265,7 +258,7 @@ impl App {
         self.note = Some((
             format!(
                 "no match in {} loaded rows, asking the server…",
-                self.view.workflow_rows().len()
+                self.picker.as_ref().map_or(0, Picker::total)
             ),
             Note::Info,
         ));
@@ -286,17 +279,35 @@ impl App {
         });
     }
 
-    pub(super) fn picker_takes(&mut self, rows: Vec<WorkflowRow>) {
+    pub(super) fn picker_takes(&mut self, mut rows: Vec<WorkflowRow>) {
+        let comparing = self
+            .picker
+            .as_ref()
+            .is_some_and(|p| p.kind == picker::Kind::Compare);
+        if comparing && let Some(mine) = self.target_workflow() {
+            rows.retain(|w| w.run_id != mine.run_id);
+        }
         let items: Vec<picker::Item> = rows
             .iter()
-            .map(|w| workflow_item(w).from_lookup())
+            .map(|w| {
+                if comparing {
+                    self.compare_item(w)
+                } else {
+                    workflow_item(w)
+                }
+                .from_lookup()
+            })
             .collect();
         let found = rows.len();
         let Some(p) = self.picker.as_mut() else {
             return;
         };
         let shown = p.answer(items);
-        self.picker_found.extend(rows);
+        if comparing {
+            self.comparable.extend(rows);
+        } else {
+            self.picker_found.extend(rows);
+        }
         self.note = Some((
             if found == 0 {
                 "the server has no workflow with that id either".to_string()
@@ -527,7 +538,7 @@ impl App {
     }
 }
 
-fn workflow_item(w: &WorkflowRow) -> picker::Item {
+pub(super) fn workflow_item(w: &WorkflowRow) -> picker::Item {
     picker::Item::new(
         w.workflow_id.clone(),
         Target::Workflow {

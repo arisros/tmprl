@@ -1,0 +1,2 @@
+- **Move through a comparison by its differences**: `]c` and `[c` go to the next and the previous one, with a stretch of steps only one run has counted once, and `zd` hides the steps that are the same. New commands `diff.next-change`, `diff.prev-change` and `diff.only-changes`.
+- **Compare with an earlier run or any workflow**: `<leader>d` lists other runs of the same workflow id first, such as the one a reset replaced, and typing an id that is not listed looks it up on the server.
