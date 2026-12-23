@@ -7,6 +7,7 @@ pub mod config;
 pub mod dashboard;
 pub mod diff;
 pub mod fault;
+pub mod fields;
 pub mod filter;
 pub mod form;
 pub mod fuzzy;

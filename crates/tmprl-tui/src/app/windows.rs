@@ -97,11 +97,11 @@ impl App {
         } else {
             Direction::Down
         };
-        self.view.show_detail && self.view.screen == Screen::History && dir == towards
+        self.view.has_detail() && dir == towards
     }
 
     fn focus_detail(&mut self, dir: Direction) -> bool {
-        if !self.view.show_detail || self.view.screen != Screen::History {
+        if !self.view.has_detail() {
             return false;
         }
         if self.view.detail_focus {
@@ -132,7 +132,7 @@ impl App {
     }
 
     fn resize_detail(&mut self, dir: Direction) -> bool {
-        if !self.view.show_detail || self.view.screen != Screen::History {
+        if !self.view.has_detail() {
             return false;
         }
         let across = if self.view.detail_beside {

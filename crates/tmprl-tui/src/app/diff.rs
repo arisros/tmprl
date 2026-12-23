@@ -3,7 +3,10 @@
 use super::find::workflow_item;
 use super::*;
 use tmprl_core::diff::{Diff, Side, short_run};
+use tmprl_core::fields::Ids;
 use tmprl_core::history::Group;
+
+const COMPARED_CACHE: usize = 64;
 
 impl App {
     pub(super) fn compare(&mut self) {
@@ -114,6 +117,48 @@ impl App {
         }
     }
 
+    pub fn compared(&self, left: &Payload, right: &Payload, ids: Ids) -> Option<Arc<Compared>> {
+        use std::hash::{Hash, Hasher};
+        let mut h = std::collections::hash_map::DefaultHasher::new();
+        (Self::payload_key(left), Self::payload_key(right), ids).hash(&mut h);
+        let key = h.finish();
+        if let Some(hit) = self.compared.borrow().get(&key) {
+            return Some(hit.clone());
+        }
+        let compared = Arc::new(tmprl_core::fields::compare(left, right, ids)?);
+        let mut cache = self.compared.borrow_mut();
+        if cache.len() >= COMPARED_CACHE {
+            cache.clear();
+        }
+        cache.insert(key, compared.clone());
+        Some(compared)
+    }
+
+    pub(super) fn decode_compared(&mut self) {
+        let Some(diff) = self.view.diff.value() else {
+            return;
+        };
+        let Some(row) = diff.rows().get(self.view.cursor) else {
+            return;
+        };
+        let sides = [
+            (&self.view.against, diff.left_payloads(row)),
+            (&self.view.viewing, diff.right_payloads(row)),
+        ];
+        let mut wanted = std::collections::BTreeMap::<String, Vec<Payload>>::new();
+        for (run, payloads) in sides {
+            if let Some(run) = run {
+                wanted
+                    .entry(run.namespace.clone())
+                    .or_default()
+                    .extend(payloads.iter().map(|(_, p)| p.clone()));
+            }
+        }
+        for (namespace, payloads) in wanted {
+            self.decode_missing(namespace, payloads);
+        }
+    }
+
     pub(super) fn jump_change(&mut self, forward: bool) {
         if self.view.screen != Screen::Diff {
             self.note = Some((
@@ -186,6 +231,8 @@ impl App {
         self.view.cursor = 0;
         self.view.diff_on_left = false;
         self.view.diff_seek = true;
+        self.view.detail_scroll = 0;
+        self.view.detail_focus = false;
         self.load_diff();
     }
 
@@ -281,6 +328,8 @@ impl App {
                 if seek && first.is_none() {
                     self.note = Some(("the two runs took the same steps".into(), Note::Info));
                 }
+                self.apply_decoded();
+                self.maybe_decode();
             }
             Err(e) => {
                 v.diff = Loadable::Failed(e.clone());

@@ -2,6 +2,7 @@
 
 use crate::history::{Category, Group, GroupRef, NormalizedEvent, Outcome, group_events};
 use crate::info::interval;
+use crate::payload::Payload;
 
 const MAX_TABLE: usize = 16_000_000;
 const LOOKAHEAD: usize = 64;
@@ -15,6 +16,16 @@ pub enum Verdict {
     Changed,
     OnlyLeft,
     OnlyRight,
+    Whole,
+}
+
+impl Verdict {
+    fn is_change(self) -> bool {
+        match self {
+            Verdict::Same | Verdict::Whole => false,
+            Verdict::Changed | Verdict::OnlyLeft | Verdict::OnlyRight => true,
+        }
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -34,20 +45,44 @@ pub struct Counts {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Side {
-    pub workflow: Option<Group>,
-    steps: Vec<Group>,
+    groups: Vec<Group>,
+    payloads: Vec<Payloads>,
+    steps: usize,
 }
+
+type Payloads = Vec<(String, Payload)>;
 
 impl Side {
     pub fn new(events: &[NormalizedEvent]) -> Self {
-        let (mut whole, steps): (Vec<Group>, Vec<Group>) = group_events(events)
+        let (whole, mut groups): (Vec<Group>, Vec<Group>) = group_events(events)
             .into_iter()
             .filter(|g| !g.category.is_plumbing())
             .partition(|g| g.key == GroupRef::Workflow);
+        let steps = groups.len();
+        groups.extend(whole);
+        let payloads = groups
+            .iter()
+            .map(|g| {
+                g.payload_ends()
+                    .into_iter()
+                    .filter_map(|id| events.binary_search_by_key(&id, |e| e.id).ok())
+                    .flat_map(|at| events[at].payloads.iter().cloned())
+                    .collect()
+            })
+            .collect();
         Self {
-            workflow: whole.pop(),
+            groups,
+            payloads,
             steps,
         }
+    }
+
+    fn steps(&self) -> &[Group] {
+        &self.groups[..self.steps]
+    }
+
+    fn whole(&self) -> Option<usize> {
+        (self.groups.len() > self.steps).then_some(self.steps)
     }
 }
 
@@ -61,7 +96,17 @@ pub struct Diff {
 
 impl Diff {
     pub fn new(left: Side, right: Side) -> Self {
-        let all = align(&left.steps, &right.steps);
+        let mut all = align(left.steps(), right.steps());
+        if let (Some(l), Some(r)) = (left.whole(), right.whole()) {
+            all.insert(
+                0,
+                Row {
+                    left: Some(l),
+                    right: Some(r),
+                    verdict: Verdict::Whole,
+                },
+            );
+        }
         Self {
             left,
             right,
@@ -93,7 +138,7 @@ impl Diff {
 
     fn starts_a_change(&self, at: usize) -> bool {
         match self.rows[at].verdict {
-            Verdict::Same => false,
+            Verdict::Same | Verdict::Whole => false,
             Verdict::Changed => true,
             one_sided => at == 0 || self.rows[at - 1].verdict != one_sided,
         }
@@ -114,15 +159,32 @@ impl Diff {
     }
 
     pub fn left_step(&self, row: &Row) -> Option<&Group> {
-        row.left.and_then(|i| self.left.steps.get(i))
+        row.left.and_then(|i| self.left.groups.get(i))
     }
 
     pub fn right_step(&self, row: &Row) -> Option<&Group> {
-        row.right.and_then(|i| self.right.steps.get(i))
+        row.right.and_then(|i| self.right.groups.get(i))
+    }
+
+    pub fn left_payloads(&self, row: &Row) -> &[(String, Payload)] {
+        row.left.map_or(&[], |i| &self.left.payloads[i])
+    }
+
+    pub fn right_payloads(&self, row: &Row) -> &[(String, Payload)] {
+        row.right.map_or(&[], |i| &self.right.payloads[i])
+    }
+
+    pub fn payloads_mut(&mut self) -> impl Iterator<Item = &mut Payload> {
+        self.left
+            .payloads
+            .iter_mut()
+            .chain(&mut self.right.payloads)
+            .flatten()
+            .map(|(_, p)| p)
     }
 
     pub fn first_change(&self) -> Option<usize> {
-        self.rows.iter().position(|r| r.verdict != Verdict::Same)
+        self.rows.iter().position(|r| r.verdict.is_change())
     }
 
     pub fn counts(&self) -> Counts {
@@ -133,6 +195,7 @@ impl Diff {
                 Verdict::Changed => c.changed += 1,
                 Verdict::OnlyLeft => c.only_left += 1,
                 Verdict::OnlyRight => c.only_right += 1,
+                Verdict::Whole => {}
             }
         }
         c
@@ -347,10 +410,7 @@ mod tests {
     }
 
     fn run(names: &[&str]) -> Side {
-        let mut events = vec![
-            NormalizedEvent::new(1, "E", Category::Workflow, GroupRef::Workflow, Role::Opens)
-                .with_subject("Order"),
-        ];
+        let mut events = Vec::new();
         for (n, name) in names.iter().enumerate() {
             events.extend(step(10 + n as i64 * 2, name, Outcome::Completed, 100));
         }
@@ -367,6 +427,7 @@ mod tests {
                     Verdict::Changed => "~",
                     Verdict::OnlyLeft => "<",
                     Verdict::OnlyRight => ">",
+                    Verdict::Whole => "*",
                 };
                 format!("{sign}{}", name.subject)
             })
@@ -378,7 +439,33 @@ mod tests {
         let d = Diff::new(run(&["a", "b"]), run(&["a", "b"]));
         assert_eq!(shown(&d), ["=a", "=b"]);
         assert_eq!(d.first_change(), None);
-        assert_eq!(d.left.workflow.as_ref().unwrap().subject, "Order");
+    }
+
+    #[test]
+    fn the_workflow_itself_comes_first_and_is_not_a_difference() {
+        let whole = |input: &str| {
+            let mut open =
+                NormalizedEvent::new(1, "E", Category::Workflow, GroupRef::Workflow, Role::Opens)
+                    .with_subject("Order");
+            open.payloads.push((
+                "input".into(),
+                Payload::new("json/plain", input.as_bytes().to_vec()),
+            ));
+            let mut events = vec![open];
+            events.extend(step(10, "a", Outcome::Completed, 100));
+            Side::new(&events)
+        };
+        let mut d = Diff::new(whole("1"), whole("2"));
+        assert_eq!(shown(&d), ["*Order", "=a"]);
+        assert_eq!(d.first_change(), None);
+        assert_eq!(d.next_change(0), None);
+        assert_eq!(d.counts().same, 1);
+        let row = d.rows()[0];
+        assert_eq!(d.left_payloads(&row)[0].1.data, b"1");
+        assert_eq!(d.right_payloads(&row)[0].1.data, b"2");
+        assert!(d.left_payloads(&d.rows()[1]).is_empty());
+        d.show_only_changes(true, 0);
+        assert_eq!(shown(&d), ["*Order"], "its input is still worth a look");
     }
 
     #[test]
@@ -520,7 +607,7 @@ mod tests {
     #[test]
     fn the_fallback_for_long_histories_pairs_what_is_near() {
         let (l, r) = (run(&["a", "b", "c", "d"]), run(&["a", "x", "c", "d"]));
-        let pairs = nearest_match(&l.steps, &r.steps);
+        let pairs = nearest_match(l.steps(), r.steps());
         assert_eq!(
             pairs,
             [
@@ -531,7 +618,7 @@ mod tests {
                 (Some(3), Some(3)),
             ]
         );
-        let far = nearest_match(&run(&["a", "b"]).steps, &run(&["x"]).steps);
+        let far = nearest_match(run(&["a", "b"]).steps(), run(&["x"]).steps());
         assert_eq!(far, [(Some(0), None), (None, Some(0)), (Some(1), None)]);
     }
 }
