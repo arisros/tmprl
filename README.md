@@ -115,7 +115,7 @@ left while their histories open on the right.
 | `Enter` `-` | open / back | `/` `n` `N` | search |
 | `i` `Enter` | edit / apply the query | `<Space>ff` | find a workflow |
 | `V` | select rows | `<C-o>` `<C-i>` | jumplist |
-| `za` `zR` `zM` | fold / expand / collapse | `zp` | show workflow tasks |
+| `za` `zR` `zM` | fold / expand / collapse | `zp` `zo` | show workflow tasks / activities only |
 | `<Space>G` | timeline or outline; a history opens on the timeline | `zg` | fold idle time |
 | `]f` `[f` | next / previous failure | `F` | follow, like `tail -f` |
 | `K` | hide or show the payloads and the full failure | `!` | pipe them through `jq` |
@@ -306,8 +306,8 @@ flowchart LR
 | Crate | Tests | |
 |---|---|---|
 | `tmprl-client` | 102 | all network IO |
-| `tmprl-core` | 575 | no terminal, no server |
-| `tmprl-tui` | 644 | ratatui |
+| `tmprl-core` | 579 | no terminal, no server |
+| `tmprl-tui` | 648 | ratatui |
 | `tmprl-ui` | 47 | window tree |
 
 ```sh

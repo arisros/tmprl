@@ -127,6 +127,26 @@ fn a_history_of_nothing_but_plumbing_says_so() {
 }
 
 #[test]
+fn activities_only_is_badged_and_says_when_there_are_none() {
+    use tmprl_core::history::{Category as C, GroupRef as G, NormalizedEvent, Role as R};
+    let mut app = app_with_history();
+    assert!(!draw(&mut app, 110, 12).contains("ACTIVITIES"));
+    app.run("history.activities", None);
+    let out = draw(&mut app, 110, 12);
+    assert!(out.contains("ACTIVITIES"), "badge missing:\n{out}");
+
+    let events = vec![
+        NormalizedEvent::new(1, "E", C::Workflow, G::Workflow, R::Opens),
+        NormalizedEvent::new(2, "E", C::Timer, G::Opened(2), R::Opens),
+    ];
+    let groups = tmprl_core::history::group_events(&events);
+    app.view.history = Loadable::loaded(tmprl_core::outline::Outline::new(events, groups));
+    app.run("history.activities", None);
+    let out = draw(&mut app, 110, 12);
+    assert!(out.contains("no activities loaded"), "{out}");
+}
+
+#[test]
 fn a_long_scope_never_runs_into_the_header_summary() {
     let mut app = app_with_history();
     app.view.viewing = Some(wf(

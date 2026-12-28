@@ -15,6 +15,7 @@ pub struct Outline {
     visible: Vec<usize>,
     offsets: Vec<usize>,
     show_plumbing: bool,
+    activities_only: bool,
 }
 
 impl Outline {
@@ -27,6 +28,7 @@ impl Outline {
             visible: Vec::new(),
             offsets: Vec::new(),
             show_plumbing: false,
+            activities_only: false,
         };
         o.reindex();
         o
@@ -68,7 +70,11 @@ impl Outline {
     }
 
     pub fn show_plumbing(&self) -> bool {
-        self.show_plumbing
+        self.show_plumbing && !self.activities_only
+    }
+
+    pub fn activities_only(&self) -> bool {
+        self.activities_only
     }
 
     pub fn len(&self) -> usize {
@@ -143,7 +149,26 @@ impl Outline {
 
     pub fn set_show_plumbing(&mut self, show: bool) {
         self.show_plumbing = show;
+        self.activities_only &= !show;
         self.reindex();
+    }
+
+    pub fn set_activities_only(&mut self, only: bool) {
+        self.activities_only = only;
+        self.reindex();
+    }
+
+    pub fn reveal(&mut self, group: usize) {
+        if !self.is_shown(group) {
+            self.activities_only = false;
+            self.show_plumbing |= !self.is_shown(group);
+            self.reindex();
+        }
+    }
+
+    pub fn row_at_or_above(&self, group: usize) -> usize {
+        let after = self.visible.partition_point(|g| *g <= group);
+        self.offsets[after.saturating_sub(1)]
     }
 
     pub fn row_of_group(&self, group: usize) -> Option<usize> {
@@ -166,12 +191,15 @@ impl Outline {
     }
 
     pub fn is_shown(&self, group: usize) -> bool {
-        self.show_plumbing
-            || self
-                .grouping
-                .groups()
-                .get(group)
-                .is_some_and(|g| !g.category.is_plumbing())
+        self.group(group).is_some_and(|g| self.shows(g.category))
+    }
+
+    fn shows(&self, category: Category) -> bool {
+        if self.activities_only {
+            matches!(category, Category::Activity | Category::Workflow)
+        } else {
+            self.show_plumbing || !category.is_plumbing()
+        }
     }
 
     fn position(&self, row: usize) -> Option<(usize, bool)> {
@@ -183,7 +211,7 @@ impl Outline {
 
     fn is_failing(&self, group: usize, retrying: &impl Fn(&Group) -> bool) -> bool {
         let g = &self.grouping.groups()[group];
-        if !self.is_shown(group) {
+        if g.category.is_plumbing() && !self.show_plumbing() {
             return g.outcome == Outcome::Failed;
         }
         g.outcome.is_failure() || (g.is_open() && retrying(g))
@@ -195,7 +223,7 @@ impl Outline {
 
         let mut total = 0usize;
         for (i, g) in self.grouping.groups().iter().enumerate() {
-            if !self.show_plumbing && g.category.is_plumbing() {
+            if !self.shows(g.category) {
                 continue;
             }
             self.visible.push(i);
@@ -331,6 +359,87 @@ mod tests {
         o.set_show_plumbing(true);
         assert_eq!(o.len(), 4);
         assert!(o.show_plumbing());
+    }
+
+    fn mixed() -> Outline {
+        let mut events = outline().events().to_vec();
+        events.extend([
+            ev(9, GroupRef::Opened(9), Role::Opens, Category::Timer),
+            ev(
+                10,
+                GroupRef::Opened(10),
+                Role::Opens,
+                Category::ChildWorkflow,
+            ),
+            ev(
+                11,
+                GroupRef::Opened(10),
+                Role::Closes,
+                Category::ChildWorkflow,
+            )
+            .with_outcome(Outcome::TimedOut),
+        ]);
+        let groups = group_events(&events);
+        Outline::new(events, groups)
+    }
+
+    fn shown(o: &Outline) -> Vec<Category> {
+        (0..o.groups().len())
+            .filter(|g| o.is_shown(*g))
+            .map(|g| o.groups()[g].category)
+            .collect()
+    }
+
+    #[test]
+    fn activities_only_keeps_the_workflow_row_and_applies_to_later_pages() {
+        let all = mixed().events().to_vec();
+        let mut o = Outline::new(Vec::new(), Vec::new());
+        o.append(&all[..5]);
+        o.set_activities_only(true);
+        o.append(&all[5..]);
+
+        assert_eq!(
+            shown(&o),
+            [Category::Workflow, Category::Activity, Category::Activity]
+        );
+        assert_eq!(o.len(), 3);
+
+        o.set_activities_only(false);
+        assert_eq!(o.len(), 5, "all but the workflow task");
+    }
+
+    #[test]
+    fn asking_for_workflow_tasks_leaves_activities_only() {
+        let mut o = mixed();
+        o.set_show_plumbing(true);
+        o.set_activities_only(true);
+        assert!(!o.show_plumbing(), "the filter hides them");
+
+        o.set_show_plumbing(true);
+        assert!(!o.activities_only());
+        assert_eq!(o.len(), o.groups().len());
+    }
+
+    #[test]
+    fn a_failure_the_filter_hides_is_found_and_revealed() {
+        let mut o = mixed();
+        o.set_activities_only(true);
+        let child = o.next_failing(2, |_| false).expect("the timed out child");
+        assert_eq!(o.groups()[child].category, Category::ChildWorkflow);
+
+        o.reveal(child);
+        assert!(o.is_shown(child));
+        assert!(!o.show_plumbing(), "workflow tasks were not needed");
+    }
+
+    #[test]
+    fn a_hidden_group_resolves_to_the_shown_row_above_it() {
+        let mut o = mixed();
+        o.set_activities_only(true);
+        assert_eq!(o.row_at_or_above(1), 0, "the workflow task");
+        assert_eq!(o.row_at_or_above(3), 2, "a shown group is its own row");
+        assert_eq!(o.row_at_or_above(5), 2, "the child, under Ship");
+        assert_eq!(Outline::new(Vec::new(), Vec::new()).row_at_or_above(0), 0);
     }
 
     #[test]

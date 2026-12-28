@@ -444,9 +444,15 @@ row, not three, and it carries its own retry count and failure message. Workflow
 worker polling, are the majority of events in a real history and almost never what you came
 to read, so they are folded away until `zp`.
 
+`zo` goes further and leaves only the activities, under the workflow's own row so its outcome
+stays in sight. Timers, children, markers, updates and the rest go, in the outline and on the
+timeline alike, and the statusline carries an **ACTIVITIES** badge while they are gone. `zo`
+again brings them back, and so does `zp`, since asking for workflow tasks is asking for more
+than activities. It lasts for the history on screen, as `zp` does.
+
 The fold bindings are vim's `z` family deliberately, so the which-key popup on `z` reads the
 way vim's does. `zp` is not a vim binding, but it sits in the same namespace as the folds it
-resembles. `]f` / `[f` follow vim-unimpaired's bracket-motion convention.
+resembles. `zo` is one, open a fold, which `za` already covers here; read it as "only". `]f` / `[f` follow vim-unimpaired's bracket-motion convention.
 
 A history opens as a timeline, with the info card under the workflow bar and the payload pane
 beside it, since those are what a first look at a workflow asks for. Each of `<leader>G`, `gi`
@@ -546,7 +552,8 @@ retried, since its row is the failure even though no event says so yet. They als
 workflow task, a non-determinism error or a panic in workflow code, while workflow tasks are
 folded away: the jump shows them, as `zp` would, and says so. A workflow task that timed out is
 not stopped on until `zp` shows them, because a sticky queue timing out when a worker restarts
-is routine.
+is routine. A failure that `zo` hides, such as a failed child, is found the same way: the jump
+leaves activities only and says so.
 
 `F` tails a running workflow, the way `tail -f` does. The statusline carries a **FOLLOW**
 badge while it is on, because a view that rewrites itself under you needs to say so, a
@@ -564,6 +571,7 @@ closed is refused with a message instead of polling for events that can never ar
 | `za` | fold a history group open or shut | **live** |
 | `zR` / `zM` | expand / collapse every group | **live** |
 | `zp` | show or hide the workflow-task plumbing | **live** |
+| `zo` | activities only, or every step again | **live** |
 | `<leader>G` | the history as a timeline, like the web UI's | **live** |
 | `zg` | fold or unfold the timeline's idle stretches | **live** |
 | `]f` / `[f` | jump to the next / previous failure: a failed or timed-out group, an activity between retries, a failed workflow task | **live** |

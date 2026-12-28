@@ -283,6 +283,16 @@ pub fn render_status(frame: &mut Frame, area: Rect, app: &App, t: &Theme) {
         spans.push(Span::styled(" FOLLOW ", t.badge(t.ok)));
         spans.push(Span::raw(" "));
     }
+    if app.view.screen == crate::app::Screen::History
+        && app
+            .view
+            .history
+            .value()
+            .is_some_and(|o| o.activities_only())
+    {
+        spans.push(Span::styled(" ACTIVITIES ", t.badge(t.warn)));
+        spans.push(Span::raw(" "));
+    }
 
     match &app.note {
         Some((msg, kind)) => {
