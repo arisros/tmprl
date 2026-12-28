@@ -221,6 +221,7 @@ pub fn default_keymap() -> Keymap {
         bind(mode, "zR", "history.expand-all");
         bind(mode, "zM", "history.collapse-all");
         bind(mode, "zp", "history.plumbing");
+        bind(mode, "zo", "history.activities");
         bind(mode, "zg", "history.gaps");
         bind(mode, "]f", "history.next-failure");
         bind(mode, "[f", "history.prev-failure");

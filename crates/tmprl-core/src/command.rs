@@ -68,6 +68,7 @@ pub enum Action {
     ExpandAll,
     CollapseAll,
     TogglePlumbing,
+    ToggleActivitiesOnly,
     ToggleTimeline,
     ToggleGaps,
     NextFailure,
@@ -205,6 +206,7 @@ impl Registry {
             "history.expand-all", "History",     "Expand every group"        => ExpandAll;
             "history.collapse-all","History",    "Collapse every group"      => CollapseAll;
             "history.plumbing",   "History",     "Show/hide workflow tasks"  => TogglePlumbing;
+            "history.activities", "History",     "Activities only"           => ToggleActivitiesOnly;
             "history.timeline",   "History",     "Timeline, like the web UI" => ToggleTimeline;
             "history.gaps",       "History",     "Fold/unfold idle time"     => ToggleGaps;
             "history.next-failure","History",    "Jump to the next failure"  => NextFailure;

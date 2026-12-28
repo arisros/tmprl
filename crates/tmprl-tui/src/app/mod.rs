@@ -1248,6 +1248,7 @@ impl App {
                     Note::Info,
                 ));
             }
+            Action::ToggleActivitiesOnly => self.toggle_activities_only(),
             Action::OpenSearch => self.open_search(),
             Action::FindWorkflow => self.open_picker(picker::Kind::Workflows),
             Action::FindEvent => self.open_picker(picker::Kind::HistoryRows),

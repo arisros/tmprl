@@ -52,6 +52,7 @@ history.fold	History	Fold a group open or shut
 history.expand-all	History	Expand every group
 history.collapse-all	History	Collapse every group
 history.plumbing	History	Show/hide workflow tasks
+history.activities	History	Activities only
 history.timeline	History	Timeline, like the web UI
 history.gaps	History	Fold/unfold idle time
 history.next-failure	History	Jump to the next failure
@@ -210,6 +211,7 @@ NORMAL	zR	history.expand-all
 NORMAL	za	history.fold
 NORMAL	zd	diff.only-changes
 NORMAL	zg	history.gaps
+NORMAL	zo	history.activities
 NORMAL	zp	history.plumbing
 V-LINE	!	payload.pipe
 V-LINE	:	app.command-line
@@ -284,6 +286,7 @@ V-LINE	zR	history.expand-all
 V-LINE	za	history.fold
 V-LINE	zd	diff.only-changes
 V-LINE	zg	history.gaps
+V-LINE	zo	history.activities
 V-LINE	zp	history.plumbing
 VISUAL	!	payload.pipe
 VISUAL	:	app.command-line
@@ -358,6 +361,7 @@ VISUAL	zR	history.expand-all
 VISUAL	za	history.fold
 VISUAL	zd	diff.only-changes
 VISUAL	zg	history.gaps
+VISUAL	zo	history.activities
 VISUAL	zp	history.plumbing
 
 # Flags

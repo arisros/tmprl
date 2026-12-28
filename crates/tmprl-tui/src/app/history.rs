@@ -28,9 +28,35 @@ impl App {
         };
         f(outline);
         self.view.cursor = was
-            .and_then(|g| outline.row_of_group(g))
+            .map(|g| outline.row_at_or_above(g))
             .unwrap_or(self.view.cursor);
         self.clamp_cursor();
+    }
+
+    pub(super) fn toggle_activities_only(&mut self) {
+        let Some(outline) = self
+            .view
+            .history
+            .value()
+            .filter(|_| self.view.screen == Screen::History)
+        else {
+            self.note = Some((
+                "activities only applies to a workflow history".into(),
+                Note::Warn,
+            ));
+            return;
+        };
+        let only = !outline.activities_only();
+        let any = outline
+            .groups()
+            .iter()
+            .any(|g| g.category == tmprl_core::history::Category::Activity);
+        self.with_outline(|o| o.set_activities_only(only));
+        self.note = Some(match (only, any) {
+            (true, true) => ("activities only, zo shows the rest".into(), Note::Info),
+            (true, false) => ("no activities loaded, zo shows the rest".into(), Note::Warn),
+            (false, _) => ("every step shown".into(), Note::Info),
+        });
     }
 
     pub(super) fn detail_focused(&self) -> bool {
@@ -158,9 +184,13 @@ impl App {
         match found {
             Some(group) => {
                 if !outline.is_shown(group) {
-                    outline.set_show_plumbing(true);
+                    outline.reveal(group);
                     self.note = Some((
-                        "a workflow task failed; workflow tasks shown, zp hides them".into(),
+                        if outline.show_plumbing() {
+                            "a workflow task failed; workflow tasks shown, zp hides them".into()
+                        } else {
+                            "the failure is not an activity; every step shown, zo hides them".into()
+                        },
                         Note::Warn,
                     ));
                 }

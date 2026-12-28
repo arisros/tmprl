@@ -72,6 +72,59 @@ fn workflow_tasks_are_hidden_until_asked_for() {
     assert_eq!(app.row_count(), 3);
 }
 
+fn with_a_timer_and_a_failed_child() -> App {
+    use tmprl_core::history::{Category as C, GroupRef as G, Outcome as O, Role as R};
+    viewing(vec![
+        hev(1, G::Workflow, R::Opens, C::Workflow).with_subject("Order"),
+        hev(2, G::Opened(2), R::Opens, C::Activity).with_subject("Charge"),
+        hev(3, G::Opened(3), R::Opens, C::Timer).with_subject("3"),
+        hev(4, G::Opened(4), R::Opens, C::ChildWorkflow).with_subject("Ship"),
+        hev(5, G::Opened(4), R::Closes, C::ChildWorkflow).with_outcome(O::Failed),
+    ])
+}
+
+#[test]
+fn zo_leaves_the_workflow_and_its_activities() {
+    let mut app = with_a_timer_and_a_failed_child();
+    app.run("motion.top", None);
+    app.run("motion.down", None);
+    app.run("motion.down", None);
+    assert_eq!(subject_under_cursor(&app), "3");
+
+    type_chars(&mut app, "zo");
+    assert_eq!(app.row_count(), 2);
+    assert_eq!(
+        subject_under_cursor(&app),
+        "Charge",
+        "the timer is gone, so the cursor takes the row above it"
+    );
+
+    type_chars(&mut app, "zo");
+    assert_eq!(app.row_count(), 4);
+    assert_eq!(subject_under_cursor(&app), "Charge");
+}
+
+#[test]
+fn a_failure_jump_leaves_activities_only_to_reach_a_failed_child() {
+    let mut app = with_a_timer_and_a_failed_child();
+    app.run("motion.top", None);
+    app.run("history.activities", None);
+    app.run("history.next-failure", None);
+
+    assert_eq!(subject_under_cursor(&app), "Ship");
+    assert_eq!(app.row_count(), 4);
+    let (note, level) = app.note.clone().unwrap();
+    assert_eq!(level, Note::Warn);
+    assert!(note.contains("zo"), "{note}");
+}
+
+#[test]
+fn activities_only_is_refused_off_a_history() {
+    let mut app = on_a_workflow();
+    app.run("history.activities", None);
+    assert!(matches!(app.note, Some((_, Note::Warn))));
+}
+
 #[test]
 fn failures_are_reachable_by_key() {
     let mut app = viewing_history();
