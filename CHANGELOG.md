@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.8.0 — 2026-12-28
+
+- **Activities only**: `zo` on a history hides timers, children, markers and everything else that is not an activity, on the timeline and the outline, and keeps the workflow's own row. An `ACTIVITIES` badge shows while it is on, and `]f` / `[f` still reach a failure it hides. New command `history.activities`.
+- **Compare two runs, step by step**: `<leader>d` on a workflow lists the completed runs of its type, and picking one puts both in two columns with the cursor on the first step that differs. `~` marks a step whose outcome, attempts, error or time is different, `+` one that only this side ran. `h` and `l` choose a side, `Enter` opens that step in its history and `<C-o>` comes back. New command `workflow.diff`.
+- **Move through a comparison by its differences**: `]c` and `[c` go to the next and the previous one, with a stretch of steps only one run has counted once, and `zd` hides the steps that are the same. New commands `diff.next-change`, `diff.prev-change` and `diff.only-changes`.
+- **Compare with an earlier run or any workflow**: `<leader>d` lists other runs of the same workflow id first, such as the one a reset replaced, and typing an id that is not listed looks it up on the server.
+- **A comparison shows which fields differ**: below the two runs, the input and result of the step under the cursor are compared field by field, `- consignee.postcode = "46001"` over `+ consignee.postcode = "00000"`, decoded first when they are encrypted. Ids and times that differ in every run are listed apart, the workflow's own input and result are the first row, and `K` closes the pane.
+- **The info card shows an activity's last heartbeat**: a running activity that sends heartbeats reads `heartbeat 5s ago`, so a long one that is working looks different from one that went silent. The age is as of the last read, and says how old that read is when you are not following with `F`.
+- **The info card shows the timer a workflow sleeps on**: `timer 12 · fires in 3h 12m · set for 1d`, where it used to say nothing was pending, so a workflow waiting on purpose no longer looks stuck. With several open it names the next to fire and counts the rest. The server does not list timers, so they are read from the history, and the card says they are unknown until all of it is loaded.
+- **The info card shows how an activity retries**: a retrying activity reads `backoff 2s ×2, max 1m` beside its attempt, so you can tell whether the next try is seconds or an hour away. A running one shows its heartbeat against the timeout, `heartbeat 5s ago (timeout 30s)`, or `no heartbeat yet`. Both come from the server's own reply, and an older server that does not send them shows neither.
+- **Fix**: a timer shorter than a second read `startToFireTimeout 0s`, and a longer one lost its fraction. It now reads `0.5s` or `1.25s`.
+
 ## 0.7.0 — 2026-12-11
 
 - **`gl` follows links Temporal does not record**: when a workflow starts another from an activity or through a queue, `gl` asks the program `[links] command` names which workflows the row points to, with the payloads decoded, and opens the one it prints or a picker over several. `<C-o>` comes back.
