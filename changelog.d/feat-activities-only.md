@@ -1,1 +1,0 @@
-- **Activities only**: `zo` on a history hides timers, children, markers and everything else that is not an activity, on the timeline and the outline, and keeps the workflow's own row. An `ACTIVITIES` badge shows while it is on, and `]f` / `[f` still reach a failure it hides. New command `history.activities`.

@@ -1,1 +1,0 @@
-- **Fix**: a timer shorter than a second read `startToFireTimeout 0s`, and a longer one lost its fraction. It now reads `0.5s` or `1.25s`.
